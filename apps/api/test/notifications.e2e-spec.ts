@@ -149,7 +149,7 @@ describe('avisos do estabelecimento', () => {
     o = await pos.get('/api/admin/announcements').expect(200);
     expect(o.body.usage.used).toBe(1);
     expect(o.body.items[0]).toMatchObject({ title: 'Rodízio em dobro', recipients: 1, sentBy: 'Gestor Teste' });
-    expect((await pos.get('/api/admin/plan').expect(200)).body.limits.announcementsPerMonth).toEqual({ used: 1, max: 1 });
+    expect((await pos.get('/api/admin/plan').expect(200)).body.limits.announcementsPerMonth).toEqual({ used: 1, max: 1, perStore: 1 });
   });
 
   it('cliente com 2 cartões no mesmo estabelecimento recebe uma vez só', async () => {
@@ -184,6 +184,28 @@ describe('avisos do estabelecimento', () => {
     await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Aviso', body: 'Texto do aviso' }).expect(201);
     const r = await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Mais um', body: 'Texto do aviso' }).expect(409);
     expect(r.body.code).toBe('ANNOUNCEMENT_LIMIT_REACHED');
+  });
+
+  it('o limite do mês é por unidade contratada, numa cota única do estabelecimento', async () => {
+    const usage = async (over: Record<string, unknown>) => {
+      const { pos } = await store(over);
+      return (await pos.get('/api/admin/plan').expect(200)).body.limits.announcementsPerMonth;
+    };
+    expect(await usage({ plan: 'PROFISSIONAL' })).toEqual({ used: 0, max: 5, perStore: 5 });
+    expect(await usage({ plan: 'PROFISSIONAL', extraStores: 2 })).toEqual({ used: 0, max: 15, perStore: 5 });
+    expect(await usage({ plan: 'REDE' })).toEqual({ used: 0, max: 24, perStore: 8 });
+    expect(await usage({ plan: 'REDE', extraStores: 1 })).toEqual({ used: 0, max: 32, perStore: 8 });
+    // Plano vencido: vale o Essencial e as unidades extras deixam de contar.
+    expect(await usage({ plan: 'REDE', extraStores: 1, planExpiresAt: '2020-01-01' })).toEqual({ used: 0, max: 1, perStore: 1 });
+
+    // A cota é do estabelecimento: com 2 unidades contratadas e só 1 ativa, o Profissional manda 10.
+    const { pos } = await store({ plan: 'PROFISSIONAL', extraStores: 1 });
+    await consenting(pos, true);
+    const send = () => pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Aviso', body: 'Texto do aviso' });
+    for (let i = 0; i < 10; i++) await send().expect(201);
+    const r = await send().expect(409);
+    expect(r.body).toMatchObject({ code: 'ANNOUNCEMENT_LIMIT_REACHED', details: { max: 10 } });
+    expect((await pos.get('/api/admin/announcements').expect(200)).body.usage).toEqual({ used: 10, max: 10 });
   });
 
   it('valida título e texto', async () => {
@@ -283,7 +305,7 @@ describe('notificações pelos filtros dos relatórios', () => {
     const recent = await client(pos, { consent: true });
 
     const p = await pos.get('/api/admin/announcements/preview').query({ type: 'inactive', days: 30 }).expect(200);
-    expect(p.body).toEqual({ total: 2, audience: 1, usage: { used: 0, max: 8 } });
+    expect(p.body).toEqual({ total: 2, audience: 1, usage: { used: 0, max: 5 } });
 
     const sent = await pos
       .post('/api/admin/announcements').set('Idempotency-Key', randomUUID())

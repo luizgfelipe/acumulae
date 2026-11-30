@@ -67,8 +67,9 @@ model Plan {
   customerExport           Boolean        @default(false) @map("customer_export")
   /// Painel consolidado da rede (comparativo entre unidades).
   networkDashboard         Boolean        @default(false) @map("network_dashboard")
-  /// Notificações que o estabelecimento pode mandar por mês (mês do calendário, horário de Brasília).
-  maxAnnouncementsPerMonth Int?           @default(2) @map("max_announcements_per_month")
+  /// Notificações por mês para cada unidade contratada (inclusas + extras); o total é uma cota única do
+  /// estabelecimento (mês do calendário, horário de Brasília).
+  announcementsPerStore    Int?           @default(1) @map("announcements_per_store")
   supportChannel           SupportChannel @default(EMAIL) @map("support_channel")
   /// Aparece na comparação de planos do painel (Meu plano). O Piloto fica de fora: só quem está nele o vê.
   listed                   Boolean        @default(true)

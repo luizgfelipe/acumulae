@@ -46,7 +46,7 @@ export const DEFAULT_PLANS: PlanFields[] = [
     reports: true,
     customerExport: true,
     networkDashboard: false,
-    maxAnnouncementsPerMonth: 8,
+    announcementsPerStore: 5,
     supportChannel: SupportChannel.WHATSAPP,
     listed: false,
   },
@@ -64,7 +64,7 @@ export const DEFAULT_PLANS: PlanFields[] = [
     reports: false,
     customerExport: false,
     networkDashboard: false,
-    maxAnnouncementsPerMonth: 1,
+    announcementsPerStore: 1,
     supportChannel: SupportChannel.EMAIL,
     listed: true,
   },
@@ -82,7 +82,7 @@ export const DEFAULT_PLANS: PlanFields[] = [
     reports: true,
     customerExport: true,
     networkDashboard: false,
-    maxAnnouncementsPerMonth: 8,
+    announcementsPerStore: 5,
     supportChannel: SupportChannel.WHATSAPP,
     listed: true,
   },
@@ -100,7 +100,7 @@ export const DEFAULT_PLANS: PlanFields[] = [
     reports: true,
     customerExport: true,
     networkDashboard: true,
-    maxAnnouncementsPerMonth: 30,
+    announcementsPerStore: 8,
     supportChannel: SupportChannel.WHATSAPP_PRIORITARIO,
     listed: true,
   },
@@ -119,6 +119,8 @@ export interface EffectivePlan {
   expired: boolean;
   /** Unidades permitidas: inclusas + extras contratadas (extras não valem com o plano vencido). */
   maxStores: number;
+  /** Notificações por mês: as do plano por unidade × unidades permitidas, numa cota única do estabelecimento. `null` = ilimitado. */
+  maxAnnouncements: number | null;
 }
 
 type Db = Tx | Prisma.TransactionClient;
@@ -139,12 +141,14 @@ export function clearPlanCache() {
 export async function resolvePlan(db: Db, t: TenantPlanRow, now = new Date()): Promise<EffectivePlan> {
   const expired = !!t.planExpiresAt && t.planExpiresAt <= now;
   const plan = expired ? ((await fallbackPlan(db)) ?? t.planRef) : t.planRef;
+  const maxStores = plan.includedStores + (expired ? 0 : t.extraStores);
   return {
     plan,
     contracted: { code: t.plan, name: t.planRef.name },
     expiresAt: t.planExpiresAt,
     expired,
-    maxStores: plan.includedStores + (expired ? 0 : t.extraStores),
+    maxStores,
+    maxAnnouncements: plan.announcementsPerStore === null ? null : plan.announcementsPerStore * maxStores,
   };
 }
 

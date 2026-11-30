@@ -162,7 +162,7 @@ export class AnnouncementsService {
       this.usedThisMonth(this.prisma, ctx.tenantId),
       this.count(ctx.tenantId, segment, storeId),
     ]);
-    return { ...counts, usage: { used, max: eff.plan.maxAnnouncementsPerMonth } };
+    return { ...counts, usage: { used, max: eff.maxAnnouncements } };
   }
 
   private usedThisMonth(db: Pick<PrismaService, 'announcement'>, tenantId: string, now = new Date()) {
@@ -186,7 +186,7 @@ export class AnnouncementsService {
       this.prisma.store.findMany({ where: { tenantId: ctx.tenantId, status: 'ACTIVE' }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
     ]);
     return {
-      usage: { used, max: eff.plan.maxAnnouncementsPerMonth },
+      usage: { used, max: eff.maxAnnouncements },
       audience,
       /** Unidades ativas, para escolher para qual mandar (o painel mostra a escolha com 2 ou mais). */
       stores,
@@ -222,8 +222,7 @@ export class AnnouncementsService {
         if (existing) return { ...existing, replay: true };
         await this.requireSegment(tx, ctx.tenantId, input.segment);
         const store = await this.requireStore(tx, ctx.tenantId, input.storeId);
-        const { plan } = await effectivePlan(tx, ctx.tenantId);
-        const max = plan.maxAnnouncementsPerMonth;
+        const max = (await effectivePlan(tx, ctx.tenantId)).maxAnnouncements;
         if (!withinLimit(await this.usedThisMonth(tx, ctx.tenantId), max)) {
           throw new AppError(
             409,

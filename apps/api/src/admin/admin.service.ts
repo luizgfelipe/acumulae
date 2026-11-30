@@ -214,7 +214,8 @@ export class AdminService {
         activePrograms: { used: programs, max: p.maxActivePrograms },
         stores: { used: stores, max: eff.maxStores, included: p.includedStores, extraPriceCents: eff.expired ? null : p.extraStorePriceCents },
         staff: { used: staff, max: p.maxStaff },
-        announcementsPerMonth: { used: announcements, max: p.maxAnnouncementsPerMonth },
+        /** `max` = `perStore` × unidades permitidas (cota única do estabelecimento). */
+        announcementsPerMonth: { used: announcements, max: eff.maxAnnouncements, perStore: p.announcementsPerStore },
       },
       features: {
         cardCustomization: p.cardCustomization,
@@ -253,7 +254,7 @@ export class AdminService {
           includedStores: p.includedStores,
           extraStorePriceCents: p.extraStorePriceCents,
           staff: p.maxStaff,
-          announcementsPerMonth: p.maxAnnouncementsPerMonth,
+          announcementsPerStore: p.announcementsPerStore,
         },
         features: {
           maxStampIcons: p.maxStampIcons,

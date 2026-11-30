@@ -768,7 +768,7 @@ describe('Comparar planos (Meu plano)', () => {
     expect(r.body.items.find((p: { code: string }) => p.code === 'REDE')).toMatchObject({
       name: 'Rede',
       priceCents: 19990,
-      limits: { includedStores: 3, announcementsPerMonth: 30 },
+      limits: { includedStores: 3, announcementsPerStore: 8 },
       features: { networkDashboard: true, reports: true },
     });
   });
