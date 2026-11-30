@@ -50,6 +50,20 @@ const MAX_AGE_MINUTES = 15;
 const EXPAND_BATCH = 5_000;
 /** Folga da reserva de um lote além do pior caso da rodada. */
 const LEASE_SLACK_SECONDS = 30;
+/** Tentativas por envio quando o erro é temporário (429, 5xx, rede). */
+const MAX_ATTEMPTS = 5;
+/** Espera antes da 2ª tentativa; dobra a cada nova (30 s, 1 min, 2 min, 4 min). */
+const RETRY_BASE_SECONDS = 30;
+const RETRY_MAX_SECONDS = 60 * 60;
+
+/** Espera pedida pelo serviço de push (cabeçalho Retry-After, em segundos ou data), se houver. */
+function retryAfterSeconds(err: unknown): number {
+  const raw = (err as { headers?: Record<string, string | string[] | undefined> }).headers?.['retry-after'];
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  if (!value) return 0;
+  const seconds = /^\d+$/.test(value) ? Number(value) : Math.ceil((Date.parse(value) - Date.now()) / 1000);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+}
 const TICK_MS = 3_000;
 
 export interface PushPayload {
@@ -185,7 +199,7 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
     const subById = new Map(subs.map((s) => [s.id, s]));
 
     const expired: string[] = [];
-    const jobs: Array<{ id: string; sub: (typeof subs)[number]; payload: string }> = [];
+    const jobs: Array<{ id: string; attempts: number; sub: (typeof subs)[number]; payload: string }> = [];
     // Movimentação antes de aviso; dentro de cada grupo, a mais antiga primeiro.
     claimed.sort((a, b) => a.priority - b.priority || a.created_at.getTime() - b.created_at.getTime());
     for (const c of claimed) {
@@ -204,7 +218,7 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
         url: n.membershipId ? `/cartao/${n.membershipId}` : '/notificacoes',
         icon: (n.tenantId && icons.get(n.tenantId)) || '/icons/icon-192.png',
       };
-      jobs.push({ id: c.id, sub, payload: JSON.stringify(payload) });
+      jobs.push({ id: c.id, attempts: c.attempts, sub, payload: JSON.stringify(payload) });
     }
 
     this.agent ??= new https.Agent({ keepAlive: true, maxSockets: concurrency });
@@ -217,11 +231,13 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
     };
     const sent: string[] = [];
     const failed = new Map<number | null, string[]>();
+    /** Para tentar de novo, agrupados por status e espera. */
+    const retries = new Map<string, { status: number | null; delay: number; ids: string[] }>();
     const gone = new Set<string>();
     let next = 0;
     const worker = async () => {
       while (next < jobs.length) {
-        const { id, sub, payload } = jobs[next++];
+        const { id, attempts, sub, payload } = jobs[next++];
         if (gone.has(sub.id)) continue;
         try {
           await this.sender({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, options);
@@ -233,7 +249,17 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
             gone.add(sub.id);
             continue;
           }
-          failed.set(status, [...(failed.get(status) ?? []), id]);
+          // Erro temporário (limite de envios, falha do serviço, rede ou tempo esgotado): tenta de novo mais tarde.
+          const temporary = status === null || status === 429 || status >= 500;
+          if (temporary && attempts < MAX_ATTEMPTS) {
+            const delay = Math.min(RETRY_MAX_SECONDS, Math.max(retryAfterSeconds(err), RETRY_BASE_SECONDS * 2 ** (attempts - 1)));
+            const key = `${status}:${delay}`;
+            const group = retries.get(key) ?? { status, delay, ids: [] };
+            group.ids.push(id);
+            retries.set(key, group);
+          } else {
+            failed.set(status, [...(failed.get(status) ?? []), id]);
+          }
           this.logger.warn(`Push recusado (${status ?? 'sem status'}) para ${new URL(sub.endpoint).host}: ${(err as Error).message}`);
         }
       }
@@ -247,12 +273,22 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
     for (const [status, ids] of failed) {
       await this.prisma.pushDelivery.updateMany({ where: { id: { in: ids } }, data: { status: 'FAILED', lastStatus: status } });
     }
+    // Volta para a fila com a nova hora; se a nova tentativa cairia depois do prazo, encerra como fora do prazo.
+    for (const r of retries.values()) {
+      await this.prisma.$executeRaw`
+        UPDATE push_deliveries
+        SET last_status = ${r.status}::int,
+            next_attempt_at = now() + make_interval(secs => ${r.delay}::int),
+            status = (CASE WHEN now() + make_interval(secs => ${r.delay}::int) >= expires_at THEN 'EXPIRED' ELSE 'PENDING' END)::"PushDeliveryStatus"
+        WHERE id = ANY(${r.ids}::uuid[])`;
+    }
     // Apagar o aparelho apaga também os envios dele que ainda estavam na fila.
     if (gone.size) await this.prisma.pushSubscription.deleteMany({ where: { id: { in: [...gone] } } });
 
-    const failures = [...failed.values()].reduce((n, ids) => n + ids.length, 0);
+    const count = (groups: Iterable<string[]>) => [...groups].reduce((n, ids) => n + ids.length, 0);
+    const retried = count([...retries.values()].map((r) => r.ids));
     this.logger.log(
-      `Rodada: ${claimed.length} envios em ${Date.now() - started} ms (${sent.length} entregues, ${failures} falhas, ${expired.length} fora do prazo, ${gone.size} aparelhos removidos)`,
+      `Rodada: ${claimed.length} envios em ${Date.now() - started} ms (${sent.length} entregues, ${retried} para tentar de novo, ${count(failed.values())} falhas, ${expired.length} fora do prazo, ${gone.size} aparelhos removidos)`,
     );
     return claimed.length;
   }

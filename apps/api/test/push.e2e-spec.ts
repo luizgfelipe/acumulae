@@ -13,8 +13,10 @@ let app: INestApplication;
 let prisma: PrismaService;
 let push: PushService;
 let sent: Array<{ endpoint: string; payload: PushPayload }>;
-/** Status de erro devolvido pelo serviço de push para um endpoint. */
+/** Status de erro devolvido pelo serviço de push para um endpoint (-1 = erro de rede, sem status). */
 let failWith: Record<string, number>;
+/** Cabeçalhos que acompanham o erro. */
+let failHeaders: Record<string, string>;
 
 const vapid = webpush.generateVAPIDKeys();
 let seq = 0;
@@ -27,7 +29,8 @@ beforeAll(async () => {
   push = app.get(PushService);
   push.sender = async (target, payload) => {
     const status = failWith[target.endpoint];
-    if (status) throw Object.assign(new Error('falhou'), { statusCode: status });
+    if (status === -1) throw new Error('Socket timeout');
+    if (status) throw Object.assign(new Error('falhou'), { statusCode: status, headers: failHeaders });
     sent.push({ endpoint: target.endpoint, payload: JSON.parse(payload) });
   };
   await resetDb(app);
@@ -38,6 +41,7 @@ beforeEach(() => {
   process.env.VAPID_PRIVATE_KEY = vapid.privateKey;
   sent = [];
   failWith = {};
+  failHeaders = {};
 });
 
 afterAll(async () => {
@@ -311,12 +315,106 @@ describe('fila de envio', () => {
 
   it('remover o aparelho (410) tira da fila os outros envios dele', async () => {
     const { pos, ref, sub } = await withDevices();
+    const { id: subscriptionId } = await prisma.pushSubscription.findUniqueOrThrow({ where: { endpoint: sub.endpoint } });
     failWith = { [sub.endpoint]: 410 };
     await credit(pos, ref, 1).expect(201);
     await credit(pos, ref, 1).expect(201);
 
     await push.dispatch();
     expect(await prisma.pushSubscription.count({ where: { endpoint: sub.endpoint } })).toBe(0);
-    expect(await prisma.pushDelivery.count({ where: { status: 'PENDING' } })).toBe(0);
+    expect(await prisma.pushDelivery.count({ where: { subscriptionId } })).toBe(0);
+  });
+});
+
+describe('nova tentativa', () => {
+  const deliveryOf = (url: string) => prisma.pushDelivery.findFirstOrThrow({ where: { subscription: { endpoint: url } } });
+  /** Faz a hora da próxima tentativa já ter chegado. */
+  const due = (url: string) =>
+    prisma.pushDelivery.updateMany({ where: { subscription: { endpoint: url } }, data: { nextAttemptAt: new Date(Date.now() - 1000) } });
+  const secondsUntil = (d: Date) => (d.getTime() - Date.now()) / 1000;
+
+  async function pending() {
+    const s = await scenario();
+    const sub = subscription();
+    await s.c.agent.post('/api/me/push/subscriptions').send(sub).expect(200);
+    await credit(s.pos, s.ref, 1).expect(201);
+    return sub;
+  }
+
+  it('erro do serviço (500) volta para a fila e é entregue na tentativa seguinte', async () => {
+    const sub = await pending();
+    failWith = { [sub.endpoint]: 500 };
+    await push.dispatch();
+    let d = await deliveryOf(sub.endpoint);
+    expect(d).toMatchObject({ status: 'PENDING', attempts: 1, lastStatus: 500 });
+    expect(secondsUntil(d.nextAttemptAt)).toBeGreaterThan(20);
+    expect(secondsUntil(d.nextAttemptAt)).toBeLessThan(40);
+
+    failWith = {};
+    await push.dispatch();
+    expect(sent).toEqual([]); // ainda não é hora
+
+    await due(sub.endpoint);
+    await push.dispatch();
+    expect(sent).toHaveLength(1);
+    d = await deliveryOf(sub.endpoint);
+    expect(d).toMatchObject({ status: 'SENT', attempts: 2, lastStatus: 201 });
+  });
+
+  it('a espera dobra a cada tentativa', async () => {
+    const sub = await pending();
+    failWith = { [sub.endpoint]: 503 };
+    await push.dispatch();
+    await due(sub.endpoint);
+    await push.dispatch();
+    const d = await deliveryOf(sub.endpoint);
+    expect(d.attempts).toBe(2);
+    expect(secondsUntil(d.nextAttemptAt)).toBeGreaterThan(50);
+    expect(secondsUntil(d.nextAttemptAt)).toBeLessThan(70);
+  });
+
+  it('limite de envios (429) respeita a espera pedida pelo serviço', async () => {
+    const sub = await pending();
+    failWith = { [sub.endpoint]: 429 };
+    failHeaders = { 'retry-after': '300' };
+    await push.dispatch();
+    const d = await deliveryOf(sub.endpoint);
+    expect(d).toMatchObject({ status: 'PENDING', lastStatus: 429 });
+    expect(secondsUntil(d.nextAttemptAt)).toBeGreaterThan(290);
+  });
+
+  it('erro de rede ou tempo esgotado (sem status) também tenta de novo', async () => {
+    const sub = await pending();
+    failWith = { [sub.endpoint]: -1 };
+    await push.dispatch();
+    expect(await deliveryOf(sub.endpoint)).toMatchObject({ status: 'PENDING', attempts: 1, lastStatus: null });
+  });
+
+  it('recusa definitiva (400, 403) não tenta de novo', async () => {
+    const sub = await pending();
+    failWith = { [sub.endpoint]: 403 };
+    await push.dispatch();
+    expect(await deliveryOf(sub.endpoint)).toMatchObject({ status: 'FAILED', attempts: 1, lastStatus: 403 });
+    expect(await prisma.pushSubscription.count({ where: { endpoint: sub.endpoint } })).toBe(1);
+  });
+
+  it('desiste depois de 5 tentativas', async () => {
+    const sub = await pending();
+    failWith = { [sub.endpoint]: 500 };
+    for (let i = 0; i < 5; i++) {
+      await due(sub.endpoint);
+      await push.dispatch();
+    }
+    expect(await deliveryOf(sub.endpoint)).toMatchObject({ status: 'FAILED', attempts: 5, lastStatus: 500 });
+    await due(sub.endpoint);
+    expect(await push.dispatch()).toBe(0);
+  });
+
+  it('se a próxima tentativa cairia depois do prazo, fica só no sino', async () => {
+    const sub = await pending();
+    failWith = { [sub.endpoint]: 500 };
+    await prisma.notification.updateMany({ where: { pushedAt: null }, data: { createdAt: new Date(Date.now() - 14.8 * 60_000) } });
+    await push.dispatch();
+    expect(await deliveryOf(sub.endpoint)).toMatchObject({ status: 'EXPIRED', attempts: 1, lastStatus: 500 });
   });
 });
