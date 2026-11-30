@@ -8,6 +8,7 @@ import { hashPassword, passwordProblem, verifyPassword } from '../common/passwor
 import { tr } from '../common/region';
 import { emailSchema } from '../common/schemas';
 import { MailService } from '../mail/mail.service';
+import { greet, renderEmail } from '../mail/layout';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginRateLimiter } from './rate-limiter.service';
 import { SessionsService } from './sessions.service';
@@ -85,19 +86,31 @@ export class StaffAuthService {
     void this.mail.send({
       to: u.email,
       subject: 'Tentativas de entrar no seu acesso ao painel — Acumulaê',
-      text: tr(
-        `Olá, ${u.name.split(' ')[0]}!\n\n` +
-          `Notamos muitas tentativas de entrar no seu acesso ao painel/caixa do Acumulaê com a senha errada.\n` +
-          `Por segurança, pausamos por ${formatWait(pausedMs)} o login em aparelhos e redes que você ainda não usou. ` +
-          `Onde você já entrou, tudo continua funcionando.\n\n` +
-          `Se não foi você, recomendamos trocar a senha agora (o login volta ao normal na hora):\n` +
-          `${config.publicUrl}/painel/esqueci-senha`,
-        `Olá, ${u.name.split(' ')[0]}!\n\n` +
-          `Detetámos muitas tentativas de entrar no seu acesso ao painel/caixa do Acumulaê com a palavra-passe errada.\n` +
-          `Por segurança, suspendemos durante ${formatWait(pausedMs)} o início de sessão em dispositivos e redes que ainda não utilizou. ` +
-          `Nos dispositivos onde já entrou, tudo continua a funcionar.\n\n` +
-          `Se não foi o próprio, recomendamos que altere a palavra-passe agora (o início de sessão volta ao normal de imediato):\n` +
-          `${config.publicUrl}/painel/esqueci-senha`,
+      ...renderEmail(
+        tr(
+          {
+            title: 'Tentativas de entrar no painel',
+            greeting: greet(u.name),
+            paragraphs: [
+              'Notamos muitas tentativas de entrar no seu acesso ao painel/caixa do Acumulaê com a senha errada.',
+              `Por segurança, pausamos por ${formatWait(pausedMs)} o login em aparelhos e redes que você ainda não usou. ` +
+                'Onde você já entrou, tudo continua funcionando.',
+              'Se não foi você, recomendamos trocar a senha agora (o login volta ao normal na hora).',
+            ],
+            button: { label: 'Trocar minha senha', url: `${config.publicUrl}/painel/esqueci-senha` },
+          },
+          {
+            title: 'Tentativas de entrar no painel',
+            greeting: greet(u.name),
+            paragraphs: [
+              'Detetámos muitas tentativas de entrar no seu acesso ao painel/caixa do Acumulaê com a palavra-passe errada.',
+              `Por segurança, suspendemos durante ${formatWait(pausedMs)} o início de sessão em dispositivos e redes que ainda não utilizou. ` +
+                'Nos dispositivos onde já entrou, tudo continua a funcionar.',
+              'Se não foi o próprio, recomendamos que altere a palavra-passe agora (o início de sessão volta ao normal de imediato).',
+            ],
+            button: { label: 'Alterar a palavra-passe', url: `${config.publicUrl}/painel/esqueci-senha` },
+          },
+        ),
       ),
     });
   }
@@ -151,13 +164,23 @@ export class StaffAuthService {
     void this.mail.send({
       to: u.email,
       subject: tr('Redefinição de senha do painel — Acumulaê', 'Redefinição da palavra-passe do painel — Acumulaê'),
-      text: tr(
-        `Olá, ${u.name.split(' ')[0]}!\n\nPara redefinir sua senha do painel/caixa, use o link abaixo ` +
-          `(válido por 30 minutos, uso único):\n${config.publicUrl}/painel/redefinir-senha?token=${token}\n\n` +
-          `Se não foi você, ignore este e-mail.`,
-        `Olá, ${u.name.split(' ')[0]}!\n\nPara redefinir a sua palavra-passe do painel/caixa, use o link abaixo ` +
-          `(válido durante 30 minutos, utilização única):\n${config.publicUrl}/painel/redefinir-senha?token=${token}\n\n` +
-          `Se não foi o próprio, ignore este e-mail.`,
+      ...renderEmail(
+        tr(
+          {
+            title: 'Redefinir sua senha do painel',
+            greeting: greet(u.name),
+            paragraphs: ['Recebemos um pedido para redefinir sua senha do painel/caixa do Acumulaê.'],
+            button: { label: 'Criar nova senha', url: `${config.publicUrl}/painel/redefinir-senha?token=${token}` },
+            notes: ['O link vale por 30 minutos e só pode ser usado uma vez.', 'Se não foi você, ignore este e-mail.'],
+          },
+          {
+            title: 'Redefinir a palavra-passe do painel',
+            greeting: greet(u.name),
+            paragraphs: ['Recebemos um pedido para redefinir a sua palavra-passe do painel/caixa do Acumulaê.'],
+            button: { label: 'Criar nova palavra-passe', url: `${config.publicUrl}/painel/redefinir-senha?token=${token}` },
+            notes: ['O link é válido durante 30 minutos e só pode ser utilizado uma vez.', 'Se não foi o próprio, ignore este e-mail.'],
+          },
+        ),
       ),
     });
   }

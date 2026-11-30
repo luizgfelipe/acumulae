@@ -4,6 +4,7 @@ import { config } from '../common/config';
 import { randomToken, sha256 } from '../common/crypto';
 import { tr } from '../common/region';
 import { MailService } from '../mail/mail.service';
+import { greet, renderEmail } from '../mail/layout';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 
 export const INVITE_TTL_HOURS = 72;
@@ -46,17 +47,35 @@ export class InvitesService {
     await this.mail.send({
       to: params.email,
       subject: `Convite para o painel do ${params.tenantName} no Acumulaê`,
-      text: tr(
-        `Olá${params.name ? `, ${params.name}` : ''}!\n\n` +
-          `Você foi convidado(a) como ${roleLabel} do programa de fidelidade do ${params.tenantName} no Acumulaê.\n\n` +
-          `Para definir sua senha e acessar, use o link abaixo (válido por ${INVITE_TTL_HOURS} horas, uso único):\n` +
-          `${params.url}\n\n` +
-          `Se você não esperava este convite, ignore este e-mail.`,
-        `Olá${params.name ? `, ${params.name}` : ''}!\n\n` +
-          `Foi convidado(a) como ${roleLabel} do programa de fidelização do ${params.tenantName} no Acumulaê.\n\n` +
-          `Para definir a sua palavra-passe e aceder, use o link abaixo (válido durante ${INVITE_TTL_HOURS} horas, utilização única):\n` +
-          `${params.url}\n\n` +
-          `Se não esperava este convite, ignore este e-mail.`,
+      ...renderEmail(
+        tr(
+          {
+            title: `Convite do ${params.tenantName}`,
+            greeting: greet(params.name),
+            paragraphs: [
+              `Você foi convidado(a) como ${roleLabel} do programa de fidelidade do ${params.tenantName} no Acumulaê.`,
+              'Para aceitar, defina sua senha pelo botão abaixo.',
+            ],
+            button: { label: 'Aceitar convite', url: params.url },
+            notes: [
+              `O link vale por ${INVITE_TTL_HOURS} horas e só pode ser usado uma vez.`,
+              'Se você não esperava este convite, ignore este e-mail.',
+            ],
+          },
+          {
+            title: `Convite do ${params.tenantName}`,
+            greeting: greet(params.name),
+            paragraphs: [
+              `Foi convidado(a) como ${roleLabel} do programa de fidelização do ${params.tenantName} no Acumulaê.`,
+              'Para aceitar, defina a sua palavra-passe através do botão abaixo.',
+            ],
+            button: { label: 'Aceitar convite', url: params.url },
+            notes: [
+              `O link é válido durante ${INVITE_TTL_HOURS} horas e só pode ser utilizado uma vez.`,
+              'Se não esperava este convite, ignore este e-mail.',
+            ],
+          },
+        ),
       ),
     });
   }
