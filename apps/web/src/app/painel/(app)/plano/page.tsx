@@ -90,7 +90,15 @@ export default function PlanPage() {
                 }
               />
               <UsageRow label="Funcionários (com convites pendentes)" usage={plan.limits.staff} />
-              <UsageRow label="Notificações aos clientes neste mês" usage={plan.limits.announcementsPerMonth} hint={tr('O limite renova no dia 1º de cada mês.', 'O limite é renovado no dia 1 de cada mês.')} />
+              <UsageRow
+                label="Notificações aos clientes neste mês"
+                usage={plan.limits.announcementsPerMonth}
+                hint={`${
+                  plan.limits.announcementsPerMonth.perStore !== null && plan.limits.stores.max !== null && plan.limits.stores.max > 1
+                    ? `${plan.limits.announcementsPerMonth.perStore} por unidade contratada (${plan.limits.stores.max} unidades), para usar em qualquer uma. `
+                    : ''
+                }${tr('O limite renova no dia 1º de cada mês.', 'O limite é renovado no dia 1 de cada mês.')}`}
+              />
             </div>
           </Card>
         </div>

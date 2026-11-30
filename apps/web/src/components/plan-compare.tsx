@@ -13,6 +13,9 @@ const SUPPORT_RANK: Record<ComparePlan['supportChannel'], number> = { EMAIL: 0, 
 const rankLimit = (n: number | null) => (n === null ? Number.POSITIVE_INFINITY : n);
 const limit = (n: number | null, unit: string) => (n === null ? 'Ilimitados' : `Até ${n.toLocaleString(LOCALE)} ${unit}`);
 
+/** Plano que pode ter mais de uma unidade (inclusas ou extras). */
+const multiStore = (p: ComparePlan) => p.limits.includedStores > 1 || p.limits.extraStorePriceCents !== null;
+
 interface Row {
   label: string;
   /** Texto da célula; boolean vira ✓ ou "—". */
@@ -37,8 +40,21 @@ const ROWS: Row[] = [
   { label: 'Funcionários', value: (p) => limit(p.limits.staff, 'pessoas'), rank: (p) => rankLimit(p.limits.staff) },
   {
     label: 'Notificações aos clientes',
-    value: (p) => (p.limits.announcementsPerMonth === null ? 'Ilimitadas' : `${p.limits.announcementsPerMonth} por mês`),
-    rank: (p) => rankLimit(p.limits.announcementsPerMonth),
+    // Sem unidade extra à venda e com 1 inclusa (Essencial), "por unidade" não diz nada: mostra só o total.
+    value: (p) =>
+      p.limits.announcementsPerStore === null
+        ? 'Ilimitadas'
+        : multiStore(p)
+          ? `${p.limits.announcementsPerStore} por unidade/mês`
+          : `${p.limits.announcementsPerStore} por mês`,
+    rank: (p) => rankLimit(p.limits.announcementsPerStore),
+    hint: (p) => {
+      const n = p.limits.announcementsPerStore;
+      if (n === null || !multiStore(p)) return null;
+      return p.limits.includedStores > 1
+        ? `${n * p.limits.includedStores} por mês com as ${p.limits.includedStores} unidades, para usar em qualquer uma`
+        : 'Cada unidade extra soma ao total';
+    },
   },
   { label: tr('Ícones de selo', 'Ícones de carimbo'), value: (p) => `${p.features.maxStampIcons} ícones`, rank: (p) => p.features.maxStampIcons },
   { label: tr('Imagem própria no selo', 'Imagem própria no carimbo'), value: (p) => p.features.customStampImage, rank: (p) => +p.features.customStampImage },

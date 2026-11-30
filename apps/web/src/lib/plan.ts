@@ -17,7 +17,8 @@ export interface PlanInfo {
     activePrograms: Usage;
     stores: Usage & { included: number; extraPriceCents: number | null };
     staff: Usage;
-    announcementsPerMonth: Usage;
+    /** `max` = `perStore` × unidades contratadas (cota única do estabelecimento). */
+    announcementsPerMonth: Usage & { perStore: number | null };
   };
   features: {
     cardCustomization: boolean;
@@ -101,7 +102,8 @@ export interface ComparePlan {
     includedStores: number;
     extraStorePriceCents: number | null;
     staff: number | null;
-    announcementsPerMonth: number | null;
+    /** Por mês, para cada unidade contratada. */
+    announcementsPerStore: number | null;
   };
   features: {
     maxStampIcons: number;
