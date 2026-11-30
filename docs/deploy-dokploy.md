@@ -94,12 +94,63 @@ O login com Apple segue a mesma ideia (Service ID + chave `.p8`), com `APPLE_ENA
 
 ## 6. Backup do banco
 
-O Postgres fica no volume `pgdata`. Opções:
-- agendar no Dokploy (**Schedules**) ou no cron da VPS:
-  `docker exec <container-postgres> pg_dump -U acumulae acumulae | gzip > /backups/acumulae-$(date +%F).sql.gz`;
-- ou migrar para um **Database → PostgreSQL** gerenciado pelo Dokploy, que tem backup automático para S3. Nesse caso, troque o `DATABASE_URL` da API e remova o serviço `postgres` do compose.
+O serviço `backup` do compose faz um `pg_dump` a cada 12 h (06:00 e 18:00 UTC, que são 03:00 e 15:00 em Brasília), cifra com a `BACKUP_PASSPHRASE` e envia para o Cloudflare R2. O dump vai direto para o R2, sem ocupar o disco da VPS, e os backups com mais de 30 dias são apagados. Cada app (país) tem o próprio banco e precisa do próprio backup.
 
-Guarde os backups fora da VPS (S3, Backblaze B2 etc.).
+### Configurar
+
+1. No Cloudflare: **R2 → Create bucket**, um por app (por exemplo `acumulae-backup-br` e `acumulae-backup-pt`). Para o app de Portugal, escolha a jurisdição **European Union**, por causa do RGPD.
+2. **R2 → Manage API tokens → Create API token**: permissão **Object Read & Write**, restrita ao bucket do app. Anote o Access Key ID e o Secret Access Key (o segredo só aparece uma vez).
+3. Na aba **Environment** do app no Dokploy:
+
+   | Variável | Valor |
+   |---|---|
+   | `R2_ENDPOINT` | `https://<ID_DA_CONTA>.r2.cloudflarestorage.com` (bucket na UE: `https://<ID_DA_CONTA>.eu.r2.cloudflarestorage.com`) |
+   | `R2_BUCKET` | nome do bucket |
+   | `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | do token |
+   | `BACKUP_PASSPHRASE` | `openssl rand -base64 32` |
+
+4. Redeploy. Depois, no terminal da VPS, faça o primeiro backup e confira que ele aparece:
+
+   ```bash
+   docker exec <container-backup> backup now
+   docker exec <container-backup> backup list
+   ```
+
+**Guarde a `BACKUP_PASSPHRASE` fora da VPS** (gerenciador de senhas): sem ela nenhum backup abre. Guarde no mesmo lugar o `JWT_SECRET`, o `QR_SECRET` e as chaves VAPID, que não ficam no banco.
+
+Ajustes opcionais: `BACKUP_INTERVAL_HOURS` (12), `BACKUP_OFFSET_HOURS` (6: deslocamento da meia-noite UTC), `BACKUP_KEEP_DAYS` (30), `BACKUP_PREFIX` (pasta dentro do bucket) e `BACKUP_PING_URL`. Esta última é chamada depois de cada backup que deu certo; aponte para um monitor do tipo "avise se parar de chegar" (por exemplo, healthchecks.io com período de 12 h) para saber quando o backup falhar. Sem ela, a falha só aparece no log do container.
+
+### Restaurar
+
+O restore apaga o conteúdo atual do banco e põe o backup no lugar, numa transação só (se falhar no meio, o banco fica como estava).
+
+```bash
+docker exec <container-backup> backup list
+docker stop <container-api>
+docker exec <container-backup> backup restore acumulae-AAAAMMDDTHHMMSSZ.dump.gpg --yes
+docker start <container-api>
+```
+
+Numa VPS nova: suba o app com as mesmas variáveis (incluindo as do R2 e a `BACKUP_PASSPHRASE`), espere a API aplicar as migrations e rode o restore acima.
+
+### Testar a restauração (uma vez por mês)
+
+Backup que nunca foi restaurado não é garantia. No seu computador, com o Postgres de desenvolvimento no ar (`docker compose up -d postgres`):
+
+```bash
+docker build -t acumulae-backup apps/backup
+docker run --rm --network acumulae-dev_default \
+  -e PGHOST=postgres -e PGUSER=acumulae -e PGPASSWORD=acumulae -e PGDATABASE=acumulae \
+  -e R2_ENDPOINT=... -e R2_BUCKET=... -e R2_ACCESS_KEY_ID=... -e R2_SECRET_ACCESS_KEY=... \
+  -e BACKUP_PASSPHRASE=... \
+  acumulae-backup restore acumulae-AAAAMMDDTHHMMSSZ.dump.gpg --yes
+```
+
+Depois suba a API local e rode `POST /api/platform/reconcile` para conferir os saldos.
+
+### Custo
+
+O plano gratuito do R2 inclui 10 GB de armazenamento por conta, somando todos os buckets, e não cobra download. Com 2 backups por dia guardados por 30 dias são 60 arquivos por app; com dois apps, cabe no gratuito enquanto cada backup tiver até uns 80 MB. Acompanhe o tamanho no `backup list`.
 
 ## Observações
 

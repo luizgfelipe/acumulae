@@ -61,6 +61,31 @@ services:
       postgres:
         condition: service_healthy
 
+  # Backup do banco para o Cloudflare R2 (docs/deploy-dokploy.md, seção 6). Sem as variáveis R2_* e a
+  # BACKUP_PASSPHRASE o serviço sobe e fica parado, sem erro.
+  backup:
+    build:
+      context: ./apps/backup
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      BACKUP_PREFIX: ${BACKUP_PREFIX:-}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-12}
+      BACKUP_OFFSET_HOURS: ${BACKUP_OFFSET_HOURS:-6}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # Opcional: envio de push fora da API, para volume alto. Só sobe com COMPOSE_PROFILES=worker;
   # nesse caso defina também PUSH_LOOP=off, para a API parar de enviar.
   push-worker:
