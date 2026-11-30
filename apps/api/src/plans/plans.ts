@@ -195,9 +195,13 @@ export async function activeStores(db: Db, tenantId: string): Promise<number> {
   return db.store.count({ where: { tenantId, status: 'ACTIVE' } });
 }
 
-/** Trava a linha do estabelecimento: duas criações simultâneas não furam o limite. */
+/**
+ * Trava a linha do estabelecimento: duas criações simultâneas não furam o limite.
+ * FOR NO KEY UPDATE (e não FOR UPDATE) para não segurar quem só referencia o estabelecimento por
+ * chave estrangeira: um lançamento no caixa não espera o envio de um aviso para muitos clientes.
+ */
 export async function lockTenant(tx: Tx, tenantId: string) {
-  await tx.$queryRaw`SELECT id FROM tenants WHERE id = ${tenantId}::uuid FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM tenants WHERE id = ${tenantId}::uuid FOR NO KEY UPDATE`;
 }
 
 /** R$ 59,90 (sem depender do ICU do Node, que põe espaço não separável). Em PT, "59,90 €". */

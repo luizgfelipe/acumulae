@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import https from 'node:https';
 import webpush from 'web-push';
 import { z } from 'zod';
 import { logoUrlOf } from '../common/branding';
@@ -43,10 +44,6 @@ export const pushUnsubscribeSchema = z.object({ endpoint: z.string().max(1000) }
 
 /** Aparelhos por cliente; o que estiver há mais tempo sem abrir o app sai primeiro. */
 const MAX_DEVICES = 10;
-/** Notificações por rodada do envio. */
-const BATCH = 200;
-/** Envios simultâneos para os serviços de push. */
-const CONCURRENCY = 10;
 /** Notificação mais antiga que isso não vai mais para o celular (só fica no sino). */
 const MAX_AGE_MINUTES = 15;
 const TICK_MS = 3_000;
@@ -78,6 +75,8 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('Push');
   private timer?: NodeJS.Timeout;
   private running = false;
+  /** Conexões reaproveitadas com os serviços de push (sem isso, um handshake TLS por envio). */
+  private agent?: https.Agent;
   /** Trocado nos testes. */
   sender: Sender = (target, payload, options) => webpush.sendNotification(target, payload, options);
 
@@ -94,6 +93,7 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
 
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
+    this.agent?.destroy();
   }
 
   publicConfig() {
@@ -139,7 +139,7 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
-      while ((await this.dispatch()) === BATCH) {
+      while ((await this.dispatch()) === config.push.batch) {
         /* ainda tem fila (ex.: aviso para muitos clientes) */
       }
     } catch (err) {
@@ -166,7 +166,7 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
           AND p.read_at IS NULL
           AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.customer_id = p.customer_id)
         ORDER BY p.created_at
-        LIMIT ${BATCH}
+        LIMIT ${config.push.batch}::int
         FOR UPDATE SKIP LOCKED
       )
       RETURNING n.id, n.customer_id, n.tenant_id, n.membership_id, n.title, n.body`;
@@ -193,11 +193,17 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
       for (const sub of subs) if (sub.customerId === r.customer_id) jobs.push({ sub, payload });
     }
 
+    const started = Date.now();
+    const concurrency = config.push.concurrency;
+    this.agent ??= new https.Agent({ keepAlive: true, maxSockets: concurrency });
     const gone = new Set<string>();
+    let failed = 0;
     const options: webpush.RequestOptions = {
       vapidDetails: { subject: config.push.subject, publicKey: config.push.publicKey, privateKey: config.push.privateKey },
       TTL: 24 * 60 * 60,
       urgency: 'normal',
+      timeout: config.push.timeoutMs,
+      agent: this.agent,
     };
     let next = 0;
     const worker = async () => {
@@ -210,12 +216,18 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
           const status = (err as { statusCode?: number }).statusCode;
           // 404/410: o cliente desativou nas configurações ou desinstalou. Não adianta tentar de novo.
           if (status === 404 || status === 410) gone.add(sub.id);
-          else this.logger.warn(`Push recusado (${status ?? 'sem status'}) para ${new URL(sub.endpoint).host}: ${(err as Error).message}`);
+          else {
+            failed++;
+            this.logger.warn(`Push recusado (${status ?? 'sem status'}) para ${new URL(sub.endpoint).host}: ${(err as Error).message}`);
+          }
         }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, jobs.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker));
     if (gone.size) await this.prisma.pushSubscription.deleteMany({ where: { id: { in: [...gone] } } });
+    this.logger.log(
+      `Rodada: ${rows.length} notificações, ${jobs.length} envios em ${Date.now() - started} ms (${failed} falhas, ${gone.size} aparelhos removidos)`,
+    );
     return rows.length;
   }
 }
