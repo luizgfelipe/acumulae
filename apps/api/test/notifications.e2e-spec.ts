@@ -137,7 +137,7 @@ describe('avisos do estabelecimento', () => {
     let o = await pos.get('/api/admin/announcements').expect(200);
     expect(o.body).toMatchObject({ audience: 1, usage: { used: 0, max: 1 }, items: [] });
 
-    const sent = await pos.post('/api/admin/announcements').send({ title: 'Rodízio em dobro', body: 'Só nesta terça!' }).expect(201);
+    const sent = await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Rodízio em dobro', body: 'Só nesta terça!' }).expect(201);
     expect(sent.body.recipients).toBe(1);
 
     const got = await yes.agent.get('/api/me/notifications').expect(200);
@@ -166,14 +166,14 @@ describe('avisos do estabelecimento', () => {
     const cards = await c.agent.get('/api/me/memberships').expect(200);
     await c.agent.patch(`/api/me/memberships/${cards.body[0].membershipId}/consent`).send({ marketingConsent: true }).expect(200);
 
-    const sent = await pos.post('/api/admin/announcements').send({ title: 'Novidade', body: 'Cardápio novo' }).expect(201);
+    const sent = await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Novidade', body: 'Cardápio novo' }).expect(201);
     expect(sent.body.recipients).toBe(1);
   });
 
   it('sem ninguém para receber, não envia nem gasta o limite', async () => {
     const { pos } = await store();
     await consenting(pos, false);
-    const r = await pos.post('/api/admin/announcements').send({ title: 'Olá', body: 'Teste de aviso' }).expect(409);
+    const r = await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Olá', body: 'Teste de aviso' }).expect(409);
     expect(r.body.code).toBe('NO_RECIPIENTS');
     expect((await pos.get('/api/admin/announcements').expect(200)).body.usage.used).toBe(0);
   });
@@ -181,19 +181,84 @@ describe('avisos do estabelecimento', () => {
   it('respeita o limite do plano no mês', async () => {
     const { pos } = await store(); // Essencial: 1 por mês
     await consenting(pos, true);
-    await pos.post('/api/admin/announcements').send({ title: 'Aviso', body: 'Texto do aviso' }).expect(201);
-    const r = await pos.post('/api/admin/announcements').send({ title: 'Mais um', body: 'Texto do aviso' }).expect(409);
+    await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Aviso', body: 'Texto do aviso' }).expect(201);
+    const r = await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Mais um', body: 'Texto do aviso' }).expect(409);
     expect(r.body.code).toBe('ANNOUNCEMENT_LIMIT_REACHED');
   });
 
   it('valida título e texto', async () => {
     const { pos } = await store();
-    await pos.post('/api/admin/announcements').send({ title: 'a', body: 'Texto do aviso' }).expect(400);
-    await pos.post('/api/admin/announcements').send({ title: 'Título', body: 'x'.repeat(501) }).expect(400);
+    await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'a', body: 'Texto do aviso' }).expect(400);
+    await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Título', body: 'x'.repeat(501) }).expect(400);
+  });
+
+  it('repetir o envio com a mesma chave não envia de novo nem gasta o limite', async () => {
+    const { pos } = await store({ plan: 'PROFISSIONAL' });
+    const c = await consenting(pos, true);
+    const key = randomUUID();
+    const body = { title: 'Rodízio em dobro', body: 'Só nesta terça!' };
+
+    const first = await pos.post('/api/admin/announcements').set('Idempotency-Key', key).send(body).expect(201);
+    expect(first.body).toMatchObject({ recipients: 1, replay: false });
+    const again = await pos.post('/api/admin/announcements').set('Idempotency-Key', key).send(body).expect(201);
+    expect(again.body).toEqual({ id: first.body.id, recipients: 1, replay: true });
+
+    expect((await c.agent.get('/api/me/notifications').expect(200)).body.unread).toBe(1);
+    const o = await pos.get('/api/admin/announcements').expect(200);
+    expect(o.body.usage.used).toBe(1);
+    expect(o.body.items).toHaveLength(1);
+
+    // Outra chave é outro aviso.
+    await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send(body).expect(201);
+    expect((await c.agent.get('/api/me/notifications').expect(200)).body.unread).toBe(2);
+  });
+
+  it('dois envios simultâneos com a mesma chave geram um aviso só', async () => {
+    const { pos } = await store({ plan: 'PROFISSIONAL' });
+    const c = await consenting(pos, true);
+    const key = randomUUID();
+    const send = () => pos.post('/api/admin/announcements').set('Idempotency-Key', key).send({ title: 'Promoção', body: 'Hoje tem' });
+
+    const [a, b] = await Promise.all([send(), send()]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect(a.body.id).toBe(b.body.id);
+    expect([a.body.replay, b.body.replay].sort()).toEqual([false, true]);
+    expect((await c.agent.get('/api/me/notifications').expect(200)).body.unread).toBe(1);
+    expect((await pos.get('/api/admin/announcements').expect(200)).body.usage.used).toBe(1);
+  });
+
+  it('com o limite do mês já usado, a repetição ainda devolve o aviso enviado', async () => {
+    const { pos } = await store(); // Essencial: 1 por mês
+    await consenting(pos, true);
+    const key = randomUUID();
+    const first = await pos.post('/api/admin/announcements').set('Idempotency-Key', key).send({ title: 'Aviso', body: 'Texto do aviso' }).expect(201);
+    const again = await pos.post('/api/admin/announcements').set('Idempotency-Key', key).send({ title: 'Aviso', body: 'Texto do aviso' }).expect(201);
+    expect(again.body).toEqual({ id: first.body.id, recipients: 1, replay: true });
+  });
+
+  it('a mesma chave em outro estabelecimento é outro aviso', async () => {
+    const key = randomUUID();
+    const ids: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const { pos } = await store();
+      await consenting(pos, true);
+      const r = await pos.post('/api/admin/announcements').set('Idempotency-Key', key).send({ title: 'Aviso', body: 'Texto do aviso' }).expect(201);
+      expect(r.body.replay).toBe(false);
+      ids.push(r.body.id);
+    }
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  it('exige o header Idempotency-Key', async () => {
+    const { pos } = await store();
+    await consenting(pos, true);
+    await pos.post('/api/admin/announcements').send({ title: 'Aviso', body: 'Texto do aviso' }).expect(400);
+    await pos.post('/api/admin/announcements').set('Idempotency-Key', 'curta').send({ title: 'Aviso', body: 'Texto do aviso' }).expect(400);
+    expect((await pos.get('/api/admin/announcements').expect(200)).body.usage.used).toBe(0);
   });
 
   it('só o gestor envia avisos', async () => {
-    await request(app.getHttpServer()).post('/api/admin/announcements').send({ title: 'Olá', body: 'Teste' }).expect(401);
+    await request(app.getHttpServer()).post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Olá', body: 'Teste' }).expect(401);
   });
 });
 
@@ -221,7 +286,7 @@ describe('notificações pelos filtros dos relatórios', () => {
     expect(p.body).toEqual({ total: 2, audience: 1, usage: { used: 0, max: 8 } });
 
     const sent = await pos
-      .post('/api/admin/announcements')
+      .post('/api/admin/announcements').set('Idempotency-Key', randomUUID())
       .send({ title: 'Saudade de você', body: 'Volte esta semana e ganhe um selo extra.', segment: { type: 'inactive', days: 30 } })
       .expect(201);
     expect(sent.body.recipients).toBe(1);
@@ -239,7 +304,7 @@ describe('notificações pelos filtros dos relatórios', () => {
     const may = await client(pos, { consent: true, birthDate: '1990-05-12' });
     const june = await client(pos, { consent: true, birthDate: '1990-06-01' });
     await pos
-      .post('/api/admin/announcements')
+      .post('/api/admin/announcements').set('Idempotency-Key', randomUUID())
       .send({ title: 'Feliz aniversário', body: 'Um rodízio por nossa conta.', segment: { type: 'birthdays', month: 5 } })
       .expect(201);
     expect(await unread(may)).toBe(1);
@@ -249,14 +314,14 @@ describe('notificações pelos filtros dos relatórios', () => {
   it('filtro sem ninguém que aceitou não gasta o limite; plano sem relatórios não usa filtros', async () => {
     const { pos } = await store({ plan: 'PROFISSIONAL' });
     await client(pos, { consent: false, daysAgo: 100 });
-    const r = await pos.post('/api/admin/announcements').send({ title: 'Olá', body: 'Volte!', segment: { type: 'inactive', days: 90 } }).expect(409);
+    const r = await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Olá', body: 'Volte!', segment: { type: 'inactive', days: 90 } }).expect(409);
     expect(r.body.code).toBe('NO_RECIPIENTS');
     expect((await pos.get('/api/admin/announcements').expect(200)).body.usage.used).toBe(0);
-    await pos.post('/api/admin/announcements').send({ title: 'Olá', body: 'Volte!', segment: { type: 'inactive', days: 45 } }).expect(400);
+    await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Olá', body: 'Volte!', segment: { type: 'inactive', days: 45 } }).expect(400);
 
     const basic = await store({ plan: 'ESSENCIAL' });
     await basic.pos.get('/api/admin/announcements/preview').query({ type: 'inactive', days: 30 }).expect(403);
-    const f = await basic.pos.post('/api/admin/announcements').send({ title: 'Olá', body: 'Volte!', segment: { type: 'birthdays', month: 1 } }).expect(403);
+    const f = await basic.pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Olá', body: 'Volte!', segment: { type: 'birthdays', month: 1 } }).expect(403);
     expect(f.body.code).toBe('PLAN_FEATURE_UNAVAILABLE');
   });
 
@@ -269,7 +334,7 @@ describe('notificações pelos filtros dos relatórios', () => {
     expect(page1.body.items).toHaveLength(1);
 
     const sent = await pos
-      .post('/api/admin/announcements')
+      .post('/api/admin/announcements').set('Idempotency-Key', randomUUID())
       .send({ title: 'Saudade', body: 'Volte!', segment: { type: 'inactive', days: 30 } })
       .expect(201);
     expect(sent.body.recipients).toBe(3);
@@ -280,7 +345,7 @@ describe('notificações pelos filtros dos relatórios', () => {
     const { pos } = await store({ plan: 'REDE' });
     await client(pos, { consent: true });
     for (const title of ['Primeira', 'Segunda', 'Terceira']) {
-      await pos.post('/api/admin/announcements').send({ title, body: 'Novidade' }).expect(201);
+      await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title, body: 'Novidade' }).expect(201);
     }
     const p1 = await pos.get('/api/admin/announcements?pageSize=2').expect(200);
     expect(p1.body).toMatchObject({ total: 3, page: 1, pageSize: 2 });

@@ -206,11 +206,20 @@ export class AnnouncementsService {
     };
   }
 
-  async send(ctx: AdminCtx, input: z.infer<typeof announcementSchema>) {
+  /**
+   * `idempotencyKey` (header Idempotency-Key): repetir o envio com a mesma chave, por clique duplo ou
+   * nova tentativa depois de uma resposta perdida, devolve o aviso já enviado em vez de enviar outro.
+   */
+  async send(ctx: AdminCtx, input: z.infer<typeof announcementSchema>, idempotencyKey: string) {
     return this.prisma.$transaction(
       async (tx) => {
-        // Trava o estabelecimento: dois envios simultâneos não furam o limite do mês.
+        // Trava o estabelecimento: dois envios simultâneos não furam o limite do mês nem repetem a mesma chave.
         await lockTenant(tx, ctx.tenantId);
+        const existing = await tx.announcement.findUnique({
+          where: { tenantId_idempotencyKey: { tenantId: ctx.tenantId, idempotencyKey } },
+          select: { id: true, recipients: true },
+        });
+        if (existing) return { ...existing, replay: true };
         await this.requireSegment(tx, ctx.tenantId, input.segment);
         const store = await this.requireStore(tx, ctx.tenantId, input.storeId);
         const { plan } = await effectivePlan(tx, ctx.tenantId);
@@ -234,6 +243,7 @@ export class AnnouncementsService {
             body: input.body,
             segment: segmentKey(input.segment),
             storeId: store?.id ?? null,
+            idempotencyKey,
             recipients: 0,
           },
         });
@@ -256,7 +266,7 @@ export class AnnouncementsService {
                 : 'Ninguém neste filtro aceitou receber promoções. A notificação não foi enviada.');
         }
         await tx.announcement.update({ where: { id: a.id }, data: { recipients } });
-        return { id: a.id, recipients };
+        return { id: a.id, recipients, replay: false };
       },
       { timeout: 30_000 },
     );

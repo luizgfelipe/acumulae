@@ -4,6 +4,7 @@ import { CurrentCustomer, CustomerAuthGuard, CustomerPrincipal } from '../auth/c
 import { CurrentStaff, Staff, TenantStaff } from '../auth/staff-auth.guard';
 import { pageSchema } from '../common/schemas';
 import { ZodPipe } from '../common/zod.pipe';
+import { idempotencyKeySchema } from '../pos/pos.service';
 import { AnnouncementsService, NotificationsService, PreviewQuery, announcementSchema, notificationsQuerySchema, previewQuerySchema } from './notifications.service';
 import { PushService, pushSubscriptionSchema, pushUnsubscribeSchema } from './push.service';
 
@@ -82,8 +83,17 @@ export class AnnouncementsController {
     return this.announcements.preview({ tenantId: s.context.tenantId, staffUserId: s.userId, membershipId: s.context.membershipId }, q);
   }
 
+  /** Exige o header Idempotency-Key: a mesma chave nunca gera dois avisos (devolve o primeiro, com `replay: true`). */
   @Post()
-  send(@CurrentStaff() s: TenantStaff, @Body(new ZodPipe(announcementSchema)) b: z.infer<typeof announcementSchema>) {
-    return this.announcements.send({ tenantId: s.context.tenantId, staffUserId: s.userId, membershipId: s.context.membershipId }, b);
+  send(
+    @CurrentStaff() s: TenantStaff,
+    @Body(new ZodPipe(announcementSchema)) b: z.infer<typeof announcementSchema>,
+    @Headers('idempotency-key') key: string,
+  ) {
+    return this.announcements.send(
+      { tenantId: s.context.tenantId, staffUserId: s.userId, membershipId: s.context.membershipId },
+      b,
+      idempotencyKeySchema.parse(key),
+    );
   }
 }

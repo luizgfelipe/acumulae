@@ -2,6 +2,7 @@
  * Notificações no celular (Web Push): o cliente ativa no aparelho e cada notificação do sino vai
  * também para o celular. O serviço de push do navegador é simulado (PushService.sender).
  */
+import { randomUUID } from 'crypto';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import webpush from 'web-push';
@@ -181,7 +182,7 @@ describe('envio', () => {
     const sub = subscription();
     await c.agent.post('/api/me/push/subscriptions').send(sub).expect(200);
 
-    await pos.post('/api/admin/announcements').send({ title: 'Rodízio em dobro', body: 'Só nesta terça!' }).expect(201);
+    await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Rodízio em dobro', body: 'Só nesta terça!' }).expect(201);
     await push.dispatch();
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ endpoint: sub.endpoint, payload: { title: 'Rodízio em dobro', body: 'Só nesta terça!' } });
@@ -254,7 +255,7 @@ describe('fila de envio', () => {
 
   it('movimentação sai antes de aviso, mesmo criada depois', async () => {
     const { pos, ref } = await withDevices(10);
-    await pos.post('/api/admin/announcements').send({ title: 'Promoção', body: 'Hoje tem' }).expect(201);
+    await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Promoção', body: 'Hoje tem' }).expect(201);
     await credit(pos, ref, 1).expect(201);
 
     process.env.PUSH_BATCH = '10';
@@ -269,7 +270,7 @@ describe('fila de envio', () => {
 
   it('movimentação antiga fica só no sino; aviso ainda vai dentro do prazo dele', async () => {
     const { pos, ref, sub } = await withDevices();
-    await pos.post('/api/admin/announcements').send({ title: 'Promoção', body: 'Hoje tem' }).expect(201);
+    await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Promoção', body: 'Hoje tem' }).expect(201);
     await credit(pos, ref, 1).expect(201);
     await prisma.notification.updateMany({
       where: { customerId: await customerOf(sub.endpoint), pushedAt: null },

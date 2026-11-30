@@ -695,24 +695,27 @@ model PushDelivery {
 
 /// Aviso enviado pelo gestor aos clientes que aceitaram promoções (limite mensal pelo plano).
 model Announcement {
-  id          String   @id @default(uuid()) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
-  staffUserId String   @map("staff_user_id") @db.Uuid
-  title       String
-  body        String
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  staffUserId    String   @map("staff_user_id") @db.Uuid
+  title          String
+  body           String
   /// Para quem foi: "all" (todos que aceitaram promoções), "birthdays:MM" ou "inactive:DIAS" (filtros dos relatórios).
-  segment     String   @default("all")
+  segment        String   @default("all")
   /// Só os clientes desta unidade (cadastro nela ou algum lançamento nela); null = todas.
-  storeId     String?  @map("store_id") @db.Uuid
+  storeId        String?  @map("store_id") @db.Uuid
+  /// Chave enviada por quem chamou (header Idempotency-Key): repetir a chamada não envia de novo. Nulo nos avisos antigos.
+  idempotencyKey String?  @map("idempotency_key")
   /// Quantos clientes receberam (fotografia no momento do envio).
-  recipients  Int
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  recipients     Int
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   tenant        Tenant         @relation(fields: [tenantId], references: [id])
   staffUser     StaffUser      @relation(fields: [staffUserId], references: [id])
   store         Store?         @relation(fields: [storeId], references: [id])
   notifications Notification[]
 
+  @@unique([tenantId, idempotencyKey])
   @@index([tenantId, createdAt])
   @@map("announcements")
 }

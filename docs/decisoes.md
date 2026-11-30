@@ -187,7 +187,7 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
 - **Acompanhar:** `GET /api/platform/push` mostra quantos envios esperam, há quanto tempo o mais antigo está na fila e o resultado das últimas 24 h. Cada rodada também vai para o log. Envios encerrados há mais de 7 dias são apagados.
 - **Processo separado (opcional):** `dist/worker.js` roda só o envio, na mesma imagem. No compose de produção é o serviço `push-worker`, ligado com `COMPOSE_PROFILES=worker` e `PUSH_LOOP=off` (para a API parar de enviar). Só vale a pena perto de 300 envios/s; abaixo disso o envio dentro da API dá conta.
 - **Aviso sem travar o caixa:** o envio do aviso trava a linha do estabelecimento com `FOR NO KEY UPDATE` (antes `FOR UPDATE`), então os lançamentos do estabelecimento não esperam o aviso terminar de gravar.
-- **Pendente:** `POST /api/admin/announcements` não tem chave de idempotência (dois envios iguais geram dois avisos; só o limite do mês segura).
+- **Aviso não sai em dobro:** `POST /api/admin/announcements` exige o header `Idempotency-Key` (8 a 100 caracteres, letras, números, `-` e `_`), como os lançamentos do caixa. Repetir a chamada com a mesma chave, por clique duplo ou nova tentativa depois de uma resposta perdida, devolve o aviso já enviado (`replay: true`) sem enviar de novo nem gastar o limite do mês. A chave vale por estabelecimento (`announcements.idempotency_key`) e não confere o conteúdo: mesma chave com outro texto devolve o primeiro aviso. O painel gera uma chave por conteúdo (muda ao editar título, texto, filtro ou unidade) e não dispara um segundo envio enquanto o primeiro não termina.
 
 ## Versão dos Termos de Uso (20/11/2026)
 

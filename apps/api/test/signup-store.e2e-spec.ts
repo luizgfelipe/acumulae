@@ -1,6 +1,7 @@
 /**
  * Unidade de cadastro do cartão (QR do balcão de cada unidade, `?u=`) e notificações por unidade.
  */
+import { randomUUID } from 'crypto';
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { PLATFORM_KEY, createApp, createTenant, credit, customerAgent, http, managerAgent, personalQr, resetDb, resolveQr } from './helpers';
@@ -100,7 +101,7 @@ describe('notificação por unidade', () => {
     const p = await pos.get('/api/admin/announcements/preview').query({ type: 'all', storeId: joinvilleId }).expect(200);
     expect(p.body).toMatchObject({ total: 3, audience: 2 });
 
-    const sent = await pos.post('/api/admin/announcements').send({ title: 'Joinville', body: 'Novidade na unidade', storeId: joinvilleId }).expect(201);
+    const sent = await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Joinville', body: 'Novidade na unidade', storeId: joinvilleId }).expect(201);
     expect(sent.body.recipients).toBe(2);
     expect([await avisos(a.id), await avisos(b.id), await avisos(c.id), await avisos(d.id)]).toEqual([1, 0, 1, 0]);
 
@@ -111,7 +112,7 @@ describe('notificação por unidade', () => {
 
     // Combina com os filtros dos relatórios: aniversariantes de Joinville (ninguém informou a data).
     const r = await pos
-      .post('/api/admin/announcements')
+      .post('/api/admin/announcements').set('Idempotency-Key', randomUUID())
       .send({ title: 'Parabéns', body: 'Mimo do mês', segment: { type: 'birthdays', month: 1 }, storeId: joinvilleId })
       .expect(409);
     expect(r.body.code).toBe('NO_RECIPIENTS');
@@ -122,7 +123,7 @@ describe('notificação por unidade', () => {
     const { pos } = await network();
     const other = await createTenant(app);
     await pos.get('/api/admin/announcements/preview').query({ type: 'all', storeId: other.storeId }).expect(400);
-    const r = await pos.post('/api/admin/announcements').send({ title: 'Olá', body: 'Teste de aviso', storeId: other.storeId }).expect(400);
+    const r = await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Olá', body: 'Teste de aviso', storeId: other.storeId }).expect(400);
     expect(r.body.code).toBe('INVALID_STORE');
   });
 });
