@@ -169,11 +169,25 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
 - **Quem ativar recebe no celular; quem não ativar continua vendo só no sino.** Ativa em Conta → "Notificações no celular" ou pelo convite na tela de Notificações. Vale por aparelho e pode ser desligado a qualquer momento.
 - **Padrão Web Push com chaves VAPID** (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`; gerar uma vez com `npx web-push generate-vapid-keys`). Sem as chaves o recurso fica escondido no app. Trocar as chaves desativa o push de todos os aparelhos até cada cliente abrir o app de novo.
 - **Onde funciona:** Android e computador no navegador ou no app instalado. No iPhone (iOS 16.4+) só com o Acumulaê na Tela de Início; fora dele o app explica como instalar.
-- **Envio fora da transação:** a cada 3 s a API pega as notificações ainda não enviadas (`notifications.pushed_at` nulo, até 15 min, não lidas) de clientes com aparelho ativo, marca e envia. Usa `FOR UPDATE SKIP LOCKED`, então mais de uma instância da API não duplica. Cada notificação vai no máximo uma vez.
+- **Envio fora da transação**, por uma fila no próprio Postgres (seção "Fila de envio do push" abaixo).
 - **Quem ativa agora não recebe as antigas:** ao ativar o primeiro aparelho, as pendentes ficam só no sino.
 - **Aparelhos** em `push_subscriptions` (até 10 por cliente). O endereço do navegador passa para quem logou por último; sair da conta desativa o aparelho; o serviço de push responder 404/410 remove o aparelho; excluir a conta apaga todos.
 - **Segurança:** a API só envia para os serviços de push conhecidos (FCM, Mozilla, Apple, Windows) via HTTPS. Sem isso, um endereço cadastrado pelo cliente poderia fazer a API chamar endereços internos.
 - **Ao tocar** na notificação, o app abre o cartão (ou a tela de Notificações) e a marca como lida. Com o app aberto, o sino atualiza na hora.
+
+## Fila de envio do push (29/11/2026)
+
+- **Por que mudou:** o envio antigo marcava a notificação como enviada antes de enviar, com 10 envios simultâneos e uma fila só. Erro temporário do serviço de push ou queda da API no meio perdia o push; um aviso para muitos clientes atrasava o "você ganhou um selo" de todos os estabelecimentos; e o que não saísse em 15 min era descartado sem registro (perto de 45 mil aparelhos por janela).
+- **Tabela `push_deliveries`:** uma linha por notificação e aparelho, com `status` (`PENDING`, `SENT`, `FAILED`, `EXPIRED`), tentativas, próxima tentativa e prazo. A cada 3 s a rodada (1) converte as notificações novas em envios e marca `notifications.pushed_at`, que passa a significar "entrou na fila" (cliente sem aparelho também é marcado, sem gerar envio); (2) reserva um lote com `FOR UPDATE SKIP LOCKED` e envia.
+- **Reserva em vez de marcar como enviado:** ao pegar o lote, a rodada empurra `next_attempt_at` para depois do pior caso da rodada. Se o processo cair, a reserva vence e o envio volta para a fila. Por isso um envio pode, raramente, sair duas vezes; o celular mostra uma só (a notificação usa o id como `tag`).
+- **Prioridade:** movimentação (selo, resgate, estorno) sai sempre antes de aviso do gestor.
+- **Prazo:** movimentação vai para o celular por até 15 min; aviso, por até 6 h (`PUSH_ANNOUNCEMENT_TTL_HOURS`). Passou disso, ou o cliente leu no app antes, fica só no sino (`EXPIRED`).
+- **Nova tentativa:** 429, 5xx, erro de rede e tempo esgotado voltam para a fila com espera de 30 s, 1 min, 2 min e 4 min (até 5 tentativas), respeitando o `Retry-After`. Outros 4xx encerram como `FAILED`; 404/410 removem o aparelho, como antes.
+- **Ajustes:** `PUSH_CONCURRENCY` (padrão 30), `PUSH_BATCH` (200) e `PUSH_TIMEOUT_MS` (10000). Com o serviço de push simulado a 200 ms por envio, a fila entregou 48 envios/s com 10 simultâneos, 134/s com 30 e 231/s com 50; sem a espera, 5.400/s (o banco não é o limite).
+- **Acompanhar:** `GET /api/platform/push` mostra quantos envios esperam, há quanto tempo o mais antigo está na fila e o resultado das últimas 24 h. Cada rodada também vai para o log. Envios encerrados há mais de 7 dias são apagados.
+- **Processo separado (opcional):** `dist/worker.js` roda só o envio, na mesma imagem. No compose de produção é o serviço `push-worker`, ligado com `COMPOSE_PROFILES=worker` e `PUSH_LOOP=off` (para a API parar de enviar). Só vale a pena perto de 300 envios/s; abaixo disso o envio dentro da API dá conta.
+- **Aviso sem travar o caixa:** o envio do aviso trava a linha do estabelecimento com `FOR NO KEY UPDATE` (antes `FOR UPDATE`), então os lançamentos do estabelecimento não esperam o aviso terminar de gravar.
+- **Pendente:** `POST /api/admin/announcements` não tem chave de idempotência (dois envios iguais geram dois avisos; só o limite do mês segura).
 
 ## Versão dos Termos de Uso (20/11/2026)
 

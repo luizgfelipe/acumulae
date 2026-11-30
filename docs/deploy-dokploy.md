@@ -82,6 +82,7 @@ Outras operações da API da plataforma (todas com o header `X-Platform-Key`):
 | Nova unidade | `POST /api/platform/tenants/{id}/stores` |
 | Novo convite de gestor | `POST /api/platform/tenants/{id}/invites` `{"email": "...", "role": "MANAGER"}` |
 | Reconciliar saldos com o ledger | `POST /api/platform/reconcile` (acrescente `?fix=true` para corrigir) |
+| Fila de envio do push | `GET /api/platform/push` (envios esperando, idade do mais antigo, resultado das últimas 24 h) |
 
 ## 5. Login com Google (opcional)
 
@@ -106,3 +107,4 @@ Guarde os backups fora da VPS (S3, Backblaze B2 etc.).
 
 - Os limites de tentativas (login, "Esqueci minha senha", cadastro, links com token; RN-13) ficam em memória: valem para **uma** instância da API e zeram quando ela reinicia. Para escalar horizontalmente, mova esses limites para o Redis.
 - A câmera do caixa e a instalação da PWA exigem HTTPS, que o Traefik do Dokploy já fornece.
+- O envio de push roda dentro da API e não precisa de configuração. Se `GET /api/platform/push` mostrar a fila crescendo (`queue.oldestPendingSeconds` subindo), aumente `PUSH_CONCURRENCY`. Para tirar o envio de dentro da API, defina `COMPOSE_PROFILES=worker` e `PUSH_LOOP=off` na aba Environment e faça redeploy: sobe o serviço `push-worker`. Esse caminho foi testado localmente, ainda não no Dokploy.
