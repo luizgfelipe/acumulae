@@ -98,7 +98,7 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
 
 ## Planos e limites (20/11/2026)
 
-- **Grade:** semeada pelas migrations `20261120090000_plans_grid` e `20261121090000_pilot_professional`, com os ajustes de `20261129100000_professional_staff_limit`, `20261130090000_essential_plan_limits` e `20261130100000_extra_store_prices` (os mesmos valores estão em `apps/api/src/plans/plans.ts`, usados pelos testes). Preços só informativos: a cobrança, o plano anual (2 meses grátis) e o kit de balcão ficam fora do sistema.
+- **Grade:** semeada pelas migrations `20261120090000_plans_grid` e `20261121090000_pilot_professional`, com os ajustes de `20261129100000_professional_staff_limit`, `20261130090000_essential_plan_limits`, `20261130100000_extra_store_prices` e `20261130110000_announcements_per_store` (os mesmos valores estão em `apps/api/src/plans/plans.ts`, usados pelos testes). Preços só informativos: a cobrança, o plano anual (2 meses grátis) e o kit de balcão ficam fora do sistema.
 
   | | PILOTO | ESSENCIAL | PROFISSIONAL | REDE |
   |---|---|---|---|---|
@@ -110,7 +110,7 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
   | Cor secundária e modelos | sim | não | sim | sim |
   | Relatórios e CSV | sim | não | sim | sim |
   | Painel da rede | não | não | não | sim |
-  | Notificações aos clientes por mês | 8 | 1 | 8 | 30 |
+  | Notificações aos clientes por mês, por unidade | 5 | 1 | 5 | 8 (24 com as 3 inclusas) |
   | Suporte | WhatsApp | e-mail | WhatsApp | WhatsApp prioritário |
 
   O Essencial fica de propósito R$ 20 abaixo do Profissional, mas com bem menos (1 programa, gestor + 1 funcionário, 1 notificação por mês), para o Profissional parecer o melhor negócio (estratégia do "chamariz"; até 27/11/2026 era R$ 69,90 com 3 funcionários e 2 notificações).
@@ -159,7 +159,7 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
 - **Paginação no servidor:** Clientes, Movimentações, Relatórios → Aniversariantes e Inativos (25 por página) e o histórico de notificações enviadas ("Ver mais antigas", 20 por vez). O envio pelos relatórios **não depende da página**: a API recebe só o filtro e seleciona todos do filtro no banco.
 - **Envio pelos filtros dos relatórios** (Profissional e Rede): botão "Enviar notificação" em Relatórios → Aniversariantes (mês escolhido) e Inativos (30/60/90 dias). Vai para os clientes do filtro que aceitaram promoções; a prévia (`GET /api/admin/announcements/preview`) mostra quantos estão no filtro e quantos recebem. Cada envio conta 1 no limite do mês, igual ao envio para todos. O público fica gravado em `announcements.segment` (`all`, `birthdays:MM`, `inactive:DIAS`) e aparece no histórico.
 - **Notificação por unidade (27/11/2026):** com 2 ou mais unidades ativas, o envio (em Notificações e pelos filtros dos Relatórios) tem a escolha da unidade, combinável com todos os públicos (`storeId` em `POST /api/admin/announcements` e em `GET /api/admin/announcements/preview`; sem ela, vai para todas). Cliente da unidade = tem, em algum cartão do estabelecimento, a unidade de cadastro (ver "Unidade de cadastro") ou algum lançamento nela; quem frequenta duas unidades é das duas, e quem entrou pelo QR da unidade já recebe antes do primeiro selo. Continua só para quem aceitou promoções e conta 1 no limite do mês, como qualquer envio. A unidade fica gravada em `announcements.store_id` e aparece no histórico ("Todos que aceitaram promoções · Joinville").
-- **Limite de notificações do estabelecimento por mês** no plano (`plans.max_announcements_per_month`, `null` = ilimitado; mês do calendário no horário de Brasília): Essencial 1, Profissional e Piloto 8, Rede 30. A plataforma altera com `maxAnnouncementsPerMonth` em `PUT /api/platform/plans/{CODE}`. O uso aparece em Notificações e em Meu plano.
+- **Limite de notificações do estabelecimento por mês** (30/11/2026): o plano define a quantidade **por unidade contratada** (`plans.announcements_per_store`, `null` = ilimitado; mês do calendário no horário de Brasília): Essencial 1, Profissional e Piloto 5, Rede 8. O limite do estabelecimento é esse número × as unidades contratadas (inclusas + `extra_stores`, mesmo que nem todas estejam ativas): Profissional com 1, 2 e 3 unidades = 5, 10 e 15; Rede com 3, 4 e 5 = 24, 32 e 40. É uma **cota única**: vale para envios a qualquer unidade ou a todas, sem saldo por loja (só o gestor envia, e saldo por loja travaria o envio geral e desperdiçaria a cota das lojas paradas). Com o plano vencido vale o Essencial e as extras não contam (1 por mês). Até 30/11/2026 o limite era fixo por plano (8 no Profissional e no Piloto, 30 na Rede), sem olhar para as unidades. A plataforma altera com `announcementsPerStore` em `PUT /api/platform/plans/{CODE}`. O uso aparece em Notificações e em Meu plano.
 - **Excluir a conta** apaga as notificações do cliente.
 - **Telas do cliente sem "piscar":** Cartões, Meu QR, Ler QR, Conta, cartão e Notificações ficam no layout `app/(cliente)/layout.tsx`, que carrega o cliente uma vez e mantém o cabeçalho e o menu montados entre as trocas de tela.
 - **Pendente:** notificações antigas não são apagadas automaticamente (avaliar uma limpeza depois de alguns meses).
