@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { BODY_MAX, STORE_HINT, Segment, StoreOption, TITLE_MAX, audienceLabel, clients, notifications, segmentKeyOf, segmentQuery } from '@/lib/announcements';
-import { errorMessage, staffApi } from '@/lib/api';
+import { errorMessage, newIdempotencyKey, staffApi } from '@/lib/api';
 import { tr } from '@/lib/region';
 import { usePanel } from './panel-context';
 import { Alert, Button, Card, Field, Input, Modal, Select, TenantAvatar, Textarea } from './ui';
@@ -78,6 +78,14 @@ function SendModal({ segment, suggestion, onClose }: { segment: Segment; suggest
   /** Unidade escolhida ("" = todas). */
   const [storeId, setStoreId] = useState('');
   const key = JSON.stringify(segment);
+  /** Chave do envio: a mesma enquanto o conteúdo não muda, então tentar de novo depois de uma falha de rede não envia duas vezes. */
+  const sendKey = useRef(newIdempotencyKey());
+  /** Um envio por vez, mesmo com dois cliques antes de o botão desabilitar. */
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    sendKey.current = newIdempotencyKey();
+  }, [title, body, key, storeId]);
 
   useEffect(() => {
     staffApi<Array<StoreOption & { status: string }>>('/api/admin/stores')
@@ -100,12 +108,14 @@ function SendModal({ segment, suggestion, onClose }: { segment: Segment; suggest
 
   async function send(e: FormEvent) {
     e.preventDefault();
-    if (!canSend) return;
+    if (!canSend || inFlight.current) return;
+    inFlight.current = true;
     setSending(true);
     setError(null);
     try {
       const r = await staffApi<{ recipients: number }>('/api/admin/announcements', {
         method: 'POST',
+        headers: { 'Idempotency-Key': sendKey.current },
         body: { title: title.trim(), body: body.trim(), segment, storeId: storeId || null },
       });
       setDone(r.recipients);
@@ -113,6 +123,7 @@ function SendModal({ segment, suggestion, onClose }: { segment: Segment; suggest
     } catch (err) {
       setError(errorMessage(err));
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
   }

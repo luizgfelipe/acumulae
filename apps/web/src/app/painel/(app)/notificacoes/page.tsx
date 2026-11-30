@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { usePanel } from '@/components/panel-context';
 import { NotificationPreview, StorePicker } from '@/components/send-notification';
 import { Alert, Button, Card, Field, FullPageSpinner, Input, Modal, Textarea } from '@/components/ui';
 import { BODY_MAX, StoreOption, TITLE_MAX, audienceLabel, clients, notifications } from '@/lib/announcements';
-import { errorMessage, staffApi } from '@/lib/api';
+import { errorMessage, newIdempotencyKey, staffApi } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { tr } from '@/lib/region';
 import { useLoad } from '@/lib/use-load';
@@ -52,6 +52,14 @@ export default function AnnouncementsPage() {
       .catch((err) => setMsg({ kind: 'error', text: errorMessage(err) }));
   }, [storeId]);
 
+  /** Chave do envio: a mesma enquanto o conteúdo não muda, então tentar de novo depois de uma falha de rede não envia duas vezes. */
+  const sendKey = useRef(newIdempotencyKey());
+  /** Um envio por vez, mesmo com dois cliques antes de o botão desabilitar. */
+  const inFlight = useRef(false);
+  useEffect(() => {
+    sendKey.current = newIdempotencyKey();
+  }, [title, body, storeId]);
+
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <FullPageSpinner />;
 
@@ -88,10 +96,13 @@ export default function AnnouncementsPage() {
   }
 
   async function send() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSending(true);
     try {
       const r = await staffApi<{ recipients: number }>('/api/admin/announcements', {
         method: 'POST',
+        headers: { 'Idempotency-Key': sendKey.current },
         body: { title: title.trim(), body: body.trim(), storeId: store?.id ?? null },
       });
       setTitle('');
@@ -103,6 +114,7 @@ export default function AnnouncementsPage() {
     } catch (err) {
       setMsg({ kind: 'error', text: errorMessage(err) });
     } finally {
+      inFlight.current = false;
       setSending(false);
       setConfirmOpen(false);
     }
