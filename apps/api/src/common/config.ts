@@ -99,6 +99,10 @@ export const config = {
     get timeoutMs() {
       return intEnv('PUSH_TIMEOUT_MS', 10_000, 1_000, 60_000);
     },
+    /** Por quantas horas um aviso do gestor ainda pode ir para o celular (movimentação: 15 min). */
+    get announcementTtlHours() {
+      return intEnv('PUSH_ANNOUNCEMENT_TTL_HOURS', 6, 1, 72);
+    },
   },
   google: {
     get clientId() {

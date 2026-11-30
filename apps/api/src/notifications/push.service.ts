@@ -44,8 +44,12 @@ export const pushUnsubscribeSchema = z.object({ endpoint: z.string().max(1000) }
 
 /** Aparelhos por cliente; o que estiver há mais tempo sem abrir o app sai primeiro. */
 const MAX_DEVICES = 10;
-/** Notificação mais antiga que isso não vai mais para o celular (só fica no sino). */
+/** Movimentação mais antiga que isso não vai mais para o celular (só fica no sino). O aviso tem prazo próprio (config). */
 const MAX_AGE_MINUTES = 15;
+/** Notificações que entram na fila por vez (é só SQL, pode ser bem maior que o lote de envio). */
+const EXPAND_BATCH = 5_000;
+/** Folga da reserva de um lote além do pior caso da rodada. */
+const LEASE_SLACK_SECONDS = 30;
 const TICK_MS = 3_000;
 
 export interface PushPayload {
@@ -65,10 +69,11 @@ interface Target {
 type Sender = (target: Target, payload: string, options: webpush.RequestOptions) => Promise<unknown>;
 
 /**
- * Notificações no celular (Web Push). Cada notificação do sino é enviada uma vez para os aparelhos
- * do cliente que ativaram o push. O envio roda fora da transação da movimentação: uma rodada a cada
- * poucos segundos pega as notificações ainda não enviadas (FOR UPDATE SKIP LOCKED deixa várias
- * instâncias da API rodarem juntas sem enviar duas vezes).
+ * Notificações no celular (Web Push). Cada notificação do sino vai para os aparelhos do cliente que
+ * ativaram o push. O envio roda fora da transação da movimentação, a cada poucos segundos, em duas partes:
+ * as notificações novas viram linhas em `push_deliveries` (uma por aparelho) e um lote dessas linhas
+ * é reservado e enviado. Movimentação sai antes de aviso, então um aviso para muitos clientes não
+ * atrasa o "você ganhou um selo" de ninguém.
  */
 @Injectable()
 export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -150,54 +155,59 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /**
-   * Uma rodada: marca como enviadas as notificações pendentes de clientes com push ativo e envia.
-   * Devolve quantas notificações foram pegas.
+   * Uma rodada: põe as notificações novas na fila, reserva um lote de envios e envia.
+   * Devolve quantos envios foram reservados.
    */
   async dispatch(): Promise<number> {
     if (!config.push.enabled) return 0;
-    const rows = await this.prisma.$queryRaw<
-      Array<{ id: string; customer_id: string; tenant_id: string | null; membership_id: string | null; title: string; body: string }>
-    >`
-      UPDATE notifications n SET pushed_at = now()
-      WHERE n.id IN (
-        SELECT p.id FROM notifications p
-        WHERE p.pushed_at IS NULL
-          AND p.created_at > now() - make_interval(mins => ${MAX_AGE_MINUTES}::int)
-          AND p.read_at IS NULL
-          AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.customer_id = p.customer_id)
-        ORDER BY p.created_at
-        LIMIT ${config.push.batch}::int
-        FOR UPDATE SKIP LOCKED
-      )
-      RETURNING n.id, n.customer_id, n.tenant_id, n.membership_id, n.title, n.body`;
-    if (!rows.length) return 0;
-
-    const [subs, tenants] = await Promise.all([
-      this.prisma.pushSubscription.findMany({ where: { customerId: { in: [...new Set(rows.map((r) => r.customer_id))] } } }),
-      this.prisma.tenant.findMany({
-        where: { id: { in: [...new Set(rows.map((r) => r.tenant_id).filter((t): t is string => !!t))] } },
-        select: { id: true, slug: true, branding: { select: { logoMime: true, version: true } } },
-      }),
-    ]);
-    const icons = new Map(tenants.map((t) => [t.id, logoUrlOf(t.slug, t.branding)]));
-
-    const jobs: Array<{ sub: (typeof subs)[number]; payload: PushPayload }> = [];
-    for (const r of rows) {
-      const payload: PushPayload = {
-        id: r.id,
-        title: r.title,
-        body: r.body,
-        url: r.membership_id ? `/cartao/${r.membership_id}` : '/notificacoes',
-        icon: (r.tenant_id && icons.get(r.tenant_id)) || '/icons/icon-192.png',
-      };
-      for (const sub of subs) if (sub.customerId === r.customer_id) jobs.push({ sub, payload });
+    while ((await this.expand()) === EXPAND_BATCH) {
+      /* aviso grande: entra na fila em partes */
     }
 
     const started = Date.now();
     const concurrency = config.push.concurrency;
+    const claimed = await this.claim(concurrency);
+    if (!claimed.length) return 0;
+
+    const [notifications, subs] = await Promise.all([
+      this.prisma.notification.findMany({
+        where: { id: { in: [...new Set(claimed.map((c) => c.notification_id))] } },
+        select: { id: true, tenantId: true, membershipId: true, title: true, body: true, readAt: true },
+      }),
+      this.prisma.pushSubscription.findMany({ where: { id: { in: [...new Set(claimed.map((c) => c.subscription_id))] } } }),
+    ]);
+    const tenants = await this.prisma.tenant.findMany({
+      where: { id: { in: [...new Set(notifications.map((n) => n.tenantId).filter((t): t is string => !!t))] } },
+      select: { id: true, slug: true, branding: { select: { logoMime: true, version: true } } },
+    });
+    const icons = new Map(tenants.map((t) => [t.id, logoUrlOf(t.slug, t.branding)]));
+    const notificationById = new Map(notifications.map((n) => [n.id, n]));
+    const subById = new Map(subs.map((s) => [s.id, s]));
+
+    const expired: string[] = [];
+    const jobs: Array<{ id: string; sub: (typeof subs)[number]; payload: string }> = [];
+    // Movimentação antes de aviso; dentro de cada grupo, a mais antiga primeiro.
+    claimed.sort((a, b) => a.priority - b.priority || a.created_at.getTime() - b.created_at.getTime());
+    for (const c of claimed) {
+      const n = notificationById.get(c.notification_id);
+      const sub = subById.get(c.subscription_id);
+      if (!n || !sub) continue; // apagados depois da reserva: o envio some junto (ON DELETE CASCADE)
+      // Fora do prazo, ou já lida no app: não vai mais para o celular.
+      if (c.expired || n.readAt) {
+        expired.push(c.id);
+        continue;
+      }
+      const payload: PushPayload = {
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        url: n.membershipId ? `/cartao/${n.membershipId}` : '/notificacoes',
+        icon: (n.tenantId && icons.get(n.tenantId)) || '/icons/icon-192.png',
+      };
+      jobs.push({ id: c.id, sub, payload: JSON.stringify(payload) });
+    }
+
     this.agent ??= new https.Agent({ keepAlive: true, maxSockets: concurrency });
-    const gone = new Set<string>();
-    let failed = 0;
     const options: webpush.RequestOptions = {
       vapidDetails: { subject: config.push.subject, publicKey: config.push.publicKey, privateKey: config.push.privateKey },
       TTL: 24 * 60 * 60,
@@ -205,29 +215,101 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
       timeout: config.push.timeoutMs,
       agent: this.agent,
     };
+    const sent: string[] = [];
+    const failed = new Map<number | null, string[]>();
+    const gone = new Set<string>();
     let next = 0;
     const worker = async () => {
       while (next < jobs.length) {
-        const { sub, payload } = jobs[next++];
+        const { id, sub, payload } = jobs[next++];
         if (gone.has(sub.id)) continue;
         try {
-          await this.sender({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload), options);
+          await this.sender({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, options);
+          sent.push(id);
         } catch (err) {
-          const status = (err as { statusCode?: number }).statusCode;
+          const status = (err as { statusCode?: number }).statusCode ?? null;
           // 404/410: o cliente desativou nas configurações ou desinstalou. Não adianta tentar de novo.
-          if (status === 404 || status === 410) gone.add(sub.id);
-          else {
-            failed++;
-            this.logger.warn(`Push recusado (${status ?? 'sem status'}) para ${new URL(sub.endpoint).host}: ${(err as Error).message}`);
+          if (status === 404 || status === 410) {
+            gone.add(sub.id);
+            continue;
           }
+          failed.set(status, [...(failed.get(status) ?? []), id]);
+          this.logger.warn(`Push recusado (${status ?? 'sem status'}) para ${new URL(sub.endpoint).host}: ${(err as Error).message}`);
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker));
+
+    if (sent.length) {
+      await this.prisma.pushDelivery.updateMany({ where: { id: { in: sent } }, data: { status: 'SENT', sentAt: new Date(), lastStatus: 201 } });
+    }
+    if (expired.length) await this.prisma.pushDelivery.updateMany({ where: { id: { in: expired } }, data: { status: 'EXPIRED' } });
+    for (const [status, ids] of failed) {
+      await this.prisma.pushDelivery.updateMany({ where: { id: { in: ids } }, data: { status: 'FAILED', lastStatus: status } });
+    }
+    // Apagar o aparelho apaga também os envios dele que ainda estavam na fila.
     if (gone.size) await this.prisma.pushSubscription.deleteMany({ where: { id: { in: [...gone] } } });
+
+    const failures = [...failed.values()].reduce((n, ids) => n + ids.length, 0);
     this.logger.log(
-      `Rodada: ${rows.length} notificações, ${jobs.length} envios em ${Date.now() - started} ms (${failed} falhas, ${gone.size} aparelhos removidos)`,
+      `Rodada: ${claimed.length} envios em ${Date.now() - started} ms (${sent.length} entregues, ${failures} falhas, ${expired.length} fora do prazo, ${gone.size} aparelhos removidos)`,
     );
-    return rows.length;
+    return claimed.length;
+  }
+
+  /**
+   * Converte as notificações novas em envios, um por aparelho do cliente, e marca `pushed_at`
+   * (cliente sem aparelho também é marcado, para não ser relido a cada rodada).
+   * Devolve quantas notificações passaram.
+   */
+  private async expand(): Promise<number> {
+    const announcementMinutes = config.push.announcementTtlHours * 60;
+    const rows = await this.prisma.$queryRaw<Array<{ picked: bigint }>>`
+      WITH picked AS (
+        SELECT p.id FROM notifications p
+        WHERE p.pushed_at IS NULL
+          AND p.created_at > now() - make_interval(mins => ${Math.max(MAX_AGE_MINUTES, announcementMinutes)}::int)
+        ORDER BY p.created_at
+        LIMIT ${EXPAND_BATCH}::int
+        FOR UPDATE SKIP LOCKED
+      ), marked AS (
+        UPDATE notifications n SET pushed_at = now()
+        FROM picked WHERE n.id = picked.id
+        RETURNING n.id, n.customer_id, n.read_at,
+          CASE WHEN n.kind = 'AVISO' THEN 1 ELSE 0 END AS priority,
+          n.created_at + make_interval(mins => CASE WHEN n.kind = 'AVISO' THEN ${announcementMinutes}::int ELSE ${MAX_AGE_MINUTES}::int END) AS expires_at
+      ), queued AS (
+        INSERT INTO push_deliveries (id, notification_id, subscription_id, priority, expires_at)
+        SELECT gen_random_uuid(), m.id, s.id, m.priority, m.expires_at
+        FROM marked m
+        JOIN push_subscriptions s ON s.customer_id = m.customer_id
+        WHERE m.read_at IS NULL AND m.expires_at > now()
+        ON CONFLICT (notification_id, subscription_id) DO NOTHING
+      )
+      SELECT count(*) AS picked FROM marked`;
+    return Number(rows[0]?.picked ?? 0);
+  }
+
+  /**
+   * Reserva um lote de envios: empurra `next_attempt_at` para depois do pior caso da rodada.
+   * Se o processo cair antes de registrar o resultado, a reserva vence e o envio volta para a fila.
+   * FOR UPDATE SKIP LOCKED deixa várias instâncias rodarem juntas sem pegar o mesmo envio.
+   */
+  private async claim(concurrency: number) {
+    const batch = config.push.batch;
+    const leaseSeconds = Math.ceil(batch / concurrency) * Math.ceil(config.push.timeoutMs / 1000) + LEASE_SLACK_SECONDS;
+    return this.prisma.$queryRaw<
+      Array<{ id: string; notification_id: string; subscription_id: string; priority: number; attempts: number; created_at: Date; expired: boolean }>
+    >`
+      UPDATE push_deliveries d
+      SET next_attempt_at = now() + make_interval(secs => ${leaseSeconds}::int), attempts = d.attempts + 1
+      WHERE d.id IN (
+        SELECT c.id FROM push_deliveries c
+        WHERE c.status = 'PENDING' AND c.next_attempt_at <= now()
+        ORDER BY c.priority, c.next_attempt_at
+        LIMIT ${batch}::int
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING d.id, d.notification_id, d.subscription_id, d.priority, d.attempts, d.created_at, (d.expires_at <= now()) AS expired`;
   }
 }

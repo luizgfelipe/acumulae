@@ -191,3 +191,132 @@ describe('envio', () => {
     expect(await prisma.pushSubscription.count({ where: { endpoint: sub.endpoint } })).toBe(0);
   });
 });
+
+describe('fila de envio', () => {
+  /** Partes internas da rodada, para simular uma queda entre a reserva e o envio. */
+  const queue = () => push as unknown as { expand(): Promise<number>; claim(concurrency: number): Promise<unknown[]> };
+  const deliveriesOf = (url: string) =>
+    prisma.pushDelivery.findMany({ where: { subscription: { endpoint: url } }, orderBy: { createdAt: 'asc' } });
+  const customerOf = async (url: string) => (await prisma.pushSubscription.findUniqueOrThrow({ where: { endpoint: url } })).customerId;
+
+  /** Cliente com cartão, promoções aceitas e `devices` aparelhos com push. */
+  async function withDevices(devices = 1) {
+    const s = await scenario();
+    await credit(s.pos, s.ref, 1).expect(201); // cria o cartão
+    const cards = await s.c.agent.get('/api/me/memberships').expect(200);
+    await s.c.agent.patch(`/api/me/memberships/${cards.body[0].membershipId}/consent`).send({ marketingConsent: true }).expect(200);
+    const subs = Array.from({ length: devices }, () => subscription());
+    for (const sub of subs) await s.c.agent.post('/api/me/push/subscriptions').send(sub).expect(200);
+    return { ...s, subs, sub: subs[0] };
+  }
+
+  afterEach(() => {
+    delete process.env.PUSH_BATCH;
+  });
+
+  it('guarda o resultado de cada envio por aparelho', async () => {
+    const { pos, ref, sub } = await withDevices();
+    await credit(pos, ref, 1).expect(201);
+    expect(await push.dispatch()).toBe(1);
+    const [d] = await deliveriesOf(sub.endpoint);
+    expect(d).toMatchObject({ status: 'SENT', attempts: 1, priority: 0, lastStatus: 201 });
+    expect(d.sentAt).not.toBeNull();
+  });
+
+  it('cliente sem aparelho passa pela fila sem gerar envio', async () => {
+    const { pos, c, ref } = await scenario();
+    await credit(pos, ref, 1).expect(201);
+    expect(await push.dispatch()).toBe(0);
+    const n = (await c.agent.get('/api/me/notifications').expect(200)).body.items[0];
+    const row = await prisma.notification.findUniqueOrThrow({ where: { id: n.id } });
+    expect(row.pushedAt).not.toBeNull();
+    expect(await prisma.pushDelivery.count({ where: { notificationId: n.id } })).toBe(0);
+  });
+
+  it('envio reservado e não concluído (queda do processo) volta para a fila quando a reserva vence', async () => {
+    const { pos, ref, sub } = await withDevices();
+    await credit(pos, ref, 1).expect(201);
+    await queue().expand();
+    expect(await queue().claim(10)).toHaveLength(1); // reservou e "caiu" antes de enviar
+
+    await push.dispatch();
+    expect(sent).toEqual([]); // ainda reservado
+
+    await prisma.pushDelivery.updateMany({ where: { subscription: { endpoint: sub.endpoint } }, data: { nextAttemptAt: new Date(Date.now() - 1000) } });
+    await push.dispatch();
+    expect(sent).toHaveLength(1);
+    expect((await deliveriesOf(sub.endpoint))[0]).toMatchObject({ status: 'SENT', attempts: 2 });
+  });
+
+  it('movimentação sai antes de aviso, mesmo criada depois', async () => {
+    const { pos, ref } = await withDevices(10);
+    await pos.post('/api/admin/announcements').send({ title: 'Promoção', body: 'Hoje tem' }).expect(201);
+    await credit(pos, ref, 1).expect(201);
+
+    process.env.PUSH_BATCH = '10';
+    expect(await push.dispatch()).toBe(10);
+    expect(sent).toHaveLength(10);
+    expect(sent.every((s) => s.payload.title !== 'Promoção')).toBe(true);
+
+    sent = [];
+    expect(await push.dispatch()).toBe(10);
+    expect(sent.every((s) => s.payload.title === 'Promoção')).toBe(true);
+  });
+
+  it('movimentação antiga fica só no sino; aviso ainda vai dentro do prazo dele', async () => {
+    const { pos, ref, sub } = await withDevices();
+    await pos.post('/api/admin/announcements').send({ title: 'Promoção', body: 'Hoje tem' }).expect(201);
+    await credit(pos, ref, 1).expect(201);
+    await prisma.notification.updateMany({
+      where: { customerId: await customerOf(sub.endpoint), pushedAt: null },
+      data: { createdAt: new Date(Date.now() - 20 * 60_000) },
+    });
+
+    await push.dispatch();
+    expect(sent.map((s) => s.payload.title)).toEqual(['Promoção']);
+    expect(await deliveriesOf(sub.endpoint)).toHaveLength(1);
+  });
+
+  it('envio que passa do prazo na fila não sai', async () => {
+    const { pos, ref, sub } = await withDevices();
+    await credit(pos, ref, 1).expect(201);
+    await queue().expand();
+    await prisma.pushDelivery.updateMany({ where: { subscription: { endpoint: sub.endpoint } }, data: { expiresAt: new Date(Date.now() - 1000) } });
+
+    await push.dispatch();
+    expect(sent).toEqual([]);
+    expect((await deliveriesOf(sub.endpoint))[0].status).toBe('EXPIRED');
+  });
+
+  it('notificação lida no app antes do envio não vai para o celular', async () => {
+    const { pos, ref, sub } = await withDevices();
+    await credit(pos, ref, 1).expect(201);
+    await queue().expand();
+    await prisma.notification.updateMany({ where: { customerId: await customerOf(sub.endpoint) }, data: { readAt: new Date() } });
+
+    await push.dispatch();
+    expect(sent).toEqual([]);
+    expect((await deliveriesOf(sub.endpoint))[0].status).toBe('EXPIRED');
+  });
+
+  it('duas rodadas ao mesmo tempo não enviam duas vezes', async () => {
+    const { pos, ref, sub } = await withDevices();
+    for (let i = 0; i < 3; i++) await credit(pos, ref, 1).expect(201);
+
+    await Promise.all([push.dispatch(), push.dispatch()]);
+    expect(sent).toHaveLength(3);
+    expect(new Set(sent.map((s) => s.payload.id)).size).toBe(3);
+    expect((await deliveriesOf(sub.endpoint)).every((d) => d.status === 'SENT' && d.attempts === 1)).toBe(true);
+  });
+
+  it('remover o aparelho (410) tira da fila os outros envios dele', async () => {
+    const { pos, ref, sub } = await withDevices();
+    failWith = { [sub.endpoint]: 410 };
+    await credit(pos, ref, 1).expect(201);
+    await credit(pos, ref, 1).expect(201);
+
+    await push.dispatch();
+    expect(await prisma.pushSubscription.count({ where: { endpoint: sub.endpoint } })).toBe(0);
+    expect(await prisma.pushDelivery.count({ where: { status: 'PENDING' } })).toBe(0);
+  });
+});
