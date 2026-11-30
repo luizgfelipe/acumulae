@@ -621,13 +621,15 @@ model Notification {
   title          String
   body           String
   readAt         DateTime?        @map("read_at") @db.Timestamptz(3)
-  /// Quando o envio para o celular (Web Push) foi feito. Nulo = ainda não enviado ou cliente sem push.
+  /// Quando entrou na fila de envio para o celular (push_deliveries, uma linha por aparelho).
+  /// Nulo = ainda não passou pela fila. Cliente sem aparelho também é marcado, sem gerar envio.
   pushedAt       DateTime?        @map("pushed_at") @db.Timestamptz(3)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  tenant       Tenant?       @relation(fields: [tenantId], references: [id])
-  announcement Announcement? @relation(fields: [announcementId], references: [id])
+  customer     Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tenant       Tenant?        @relation(fields: [tenantId], references: [id])
+  announcement Announcement?  @relation(fields: [announcementId], references: [id])
+  deliveries   PushDelivery[]
 
   @@index([customerId, createdAt])
   @@index([customerId, readAt])
@@ -647,10 +649,48 @@ model PushSubscription {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
 
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer   Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  deliveries PushDelivery[]
 
   @@index([customerId])
   @@map("push_subscriptions")
+}
+
+enum PushDeliveryStatus {
+  PENDING
+  SENT
+  /// Recusado em definitivo pelo serviço de push ou esgotou as tentativas.
+  FAILED
+  /// Passou do prazo sem sair, ou o cliente leu a notificação no app antes do envio.
+  EXPIRED
+}
+
+/// Fila de envio do Web Push: uma linha por notificação e aparelho, com tentativas e prazo.
+model PushDelivery {
+  id             String             @id @default(uuid()) @db.Uuid
+  notificationId String             @map("notification_id") @db.Uuid
+  subscriptionId String             @map("subscription_id") @db.Uuid
+  /// 0 = movimentação (selo, resgate, estorno); 1 = aviso do gestor. Menor sai primeiro.
+  priority       Int                @default(0) @db.SmallInt
+  status         PushDeliveryStatus @default(PENDING)
+  attempts       Int                @default(0) @db.SmallInt
+  /// Quando pode ser pega. Ao pegar, a rodada empurra para a frente: se o processo cair, volta para a fila sozinha.
+  nextAttemptAt  DateTime           @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  /// Depois disso não vai mais para o celular (fica só no sino).
+  expiresAt      DateTime           @map("expires_at") @db.Timestamptz(3)
+  /// Status HTTP da última resposta do serviço de push (nulo = erro de rede ou tempo esgotado).
+  lastStatus     Int?               @map("last_status")
+  sentAt         DateTime?          @map("sent_at") @db.Timestamptz(3)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  notification Notification     @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  subscription PushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, subscriptionId])
+  @@index([status, priority, nextAttemptAt])
+  @@index([subscriptionId])
+  @@index([createdAt])
+  @@map("push_deliveries")
 }
 
 /// Aviso enviado pelo gestor aos clientes que aceitaram promoções (limite mensal pelo plano).
