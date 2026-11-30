@@ -61,7 +61,7 @@ export const config = {
       return process.env.SMTP_PASS ?? '';
     },
     get from() {
-      return process.env.MAIL_FROM ?? `Acumulaê <nao-responda@${regionSettings().domain}>`;
+      return process.env.MAIL_FROM?.trim() || `Acumulaê <nao-responda@${regionSettings().domain}>`;
     },
   },
   /** Notificações no celular (Web Push). Gere o par com: npx web-push generate-vapid-keys */
