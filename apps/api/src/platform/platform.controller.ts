@@ -15,6 +15,7 @@ import {
 import { z } from 'zod';
 import { ZodPipe } from '../common/zod.pipe';
 import { LoyaltyService } from '../loyalty/loyalty.service';
+import { PushService } from '../notifications/push.service';
 import { PlatformAuditInterceptor } from './platform-audit.interceptor';
 import { PlatformKeyGuard } from './platform-key.guard';
 import {
@@ -35,6 +36,7 @@ export class PlatformController {
   constructor(
     private readonly platform: PlatformService,
     private readonly loyalty: LoyaltyService,
+    private readonly push: PushService,
   ) {}
 
   @Post('tenants')
@@ -89,6 +91,12 @@ export class PlatformController {
     @Body(new ZodPipe(storeInputSchema)) body: z.infer<typeof storeInputSchema>,
   ) {
     return this.platform.addStore(id, body);
+  }
+
+  /** Fila de envio das notificações no celular: quanto está esperando e o resultado das últimas 24 h. */
+  @Get('push')
+  pushStats() {
+    return this.push.stats();
   }
 
   /** RN-72: confere os saldos em cache com a soma do ledger. `?fix=true` corrige divergências. */

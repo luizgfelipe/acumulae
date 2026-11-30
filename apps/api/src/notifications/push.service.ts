@@ -55,6 +55,10 @@ const MAX_ATTEMPTS = 5;
 /** Espera antes da 2ª tentativa; dobra a cada nova (30 s, 1 min, 2 min, 4 min). */
 const RETRY_BASE_SECONDS = 30;
 const RETRY_MAX_SECONDS = 60 * 60;
+/** Envios encerrados ficam guardados por este tempo, para conferência; a notificação continua no sino. */
+const RETENTION_DAYS = 7;
+const CLEANUP_EVERY_MS = 60 * 60_000;
+const CLEANUP_BATCH = 10_000;
 
 /** Espera pedida pelo serviço de push (cabeçalho Retry-After, em segundos ou data), se houver. */
 function retryAfterSeconds(err: unknown): number {
@@ -94,6 +98,7 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('Push');
   private timer?: NodeJS.Timeout;
   private running = false;
+  private lastCleanup = 0;
   /** Conexões reaproveitadas com os serviços de push (sem isso, um handshake TLS por envio). */
   private agent?: https.Agent;
   /** Trocado nos testes. */
@@ -160,6 +165,12 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       while ((await this.dispatch()) === config.push.batch) {
         /* ainda tem fila (ex.: aviso para muitos clientes) */
+      }
+      if (Date.now() - this.lastCleanup > CLEANUP_EVERY_MS) {
+        this.lastCleanup = Date.now();
+        while ((await this.cleanup()) === CLEANUP_BATCH) {
+          /* apaga em partes */
+        }
       }
     } catch (err) {
       this.logger.error(`Falha no envio de push: ${(err as Error).message}`);
@@ -291,6 +302,57 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
       `Rodada: ${claimed.length} envios em ${Date.now() - started} ms (${sent.length} entregues, ${retried} para tentar de novo, ${count(failed.values())} falhas, ${expired.length} fora do prazo, ${gone.size} aparelhos removidos)`,
     );
     return claimed.length;
+  }
+
+  /** Apaga os envios encerrados há mais de 7 dias. Devolve quantos apagou nesta parte. */
+  async cleanup(): Promise<number> {
+    return this.prisma.$executeRaw`
+      DELETE FROM push_deliveries WHERE id IN (
+        SELECT d.id FROM push_deliveries d
+        WHERE d.status <> 'PENDING' AND d.created_at < now() - make_interval(days => ${RETENTION_DAYS}::int)
+        LIMIT ${CLEANUP_BATCH}::int
+      )`;
+  }
+
+  /**
+   * Situação da fila, para a plataforma acompanhar: quanto está esperando, há quanto tempo e o que
+   * aconteceu com os envios das últimas 24 h. Fila ou espera crescendo = envio não está dando conta.
+   */
+  async stats() {
+    const [row] = await this.prisma.$queryRaw<
+      Array<{
+        pending: bigint;
+        pending_movements: bigint;
+        oldest_seconds: number | null;
+        sent: bigint;
+        sent_last_hour: bigint;
+        failed: bigint;
+        expired: bigint;
+      }>
+    >`
+      SELECT
+        count(*) FILTER (WHERE status = 'PENDING') AS pending,
+        count(*) FILTER (WHERE status = 'PENDING' AND priority = 0) AS pending_movements,
+        EXTRACT(EPOCH FROM now() - min(created_at) FILTER (WHERE status = 'PENDING'))::float8 AS oldest_seconds,
+        count(*) FILTER (WHERE status = 'SENT' AND created_at > now() - interval '24 hours') AS sent,
+        count(*) FILTER (WHERE status = 'SENT' AND sent_at > now() - interval '1 hour') AS sent_last_hour,
+        count(*) FILTER (WHERE status = 'FAILED' AND created_at > now() - interval '24 hours') AS failed,
+        count(*) FILTER (WHERE status = 'EXPIRED' AND created_at > now() - interval '24 hours') AS expired
+      FROM push_deliveries
+      WHERE status = 'PENDING' OR created_at > now() - interval '24 hours'`;
+    return {
+      enabled: config.push.enabled,
+      devices: await this.prisma.pushSubscription.count(),
+      queue: {
+        pending: Number(row.pending),
+        /** Movimentações esperando: devem sair em segundos, mesmo com aviso grande na fila. */
+        pendingMovements: Number(row.pending_movements),
+        /** Há quantos segundos o envio mais antigo está na fila (null = fila vazia). */
+        oldestPendingSeconds: row.oldest_seconds === null ? null : Math.round(row.oldest_seconds),
+      },
+      last24h: { sent: Number(row.sent), failed: Number(row.failed), expired: Number(row.expired) },
+      sentLastHour: Number(row.sent_last_hour),
+    };
   }
 
   /**

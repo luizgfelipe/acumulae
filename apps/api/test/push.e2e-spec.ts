@@ -7,7 +7,7 @@ import request from 'supertest';
 import webpush from 'web-push';
 import { PushPayload, PushService, isAllowedPushEndpoint } from '../src/notifications/push.service';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { createApp, createTenant, credit, customerAgent, managerAgent, personalQr, resetDb, resolveQr } from './helpers';
+import { PLATFORM_KEY, createApp, createTenant, credit, customerAgent, managerAgent, personalQr, resetDb, resolveQr } from './helpers';
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -416,5 +416,54 @@ describe('nova tentativa', () => {
     await prisma.notification.updateMany({ where: { pushedAt: null }, data: { createdAt: new Date(Date.now() - 14.8 * 60_000) } });
     await push.dispatch();
     expect(await deliveryOf(sub.endpoint)).toMatchObject({ status: 'EXPIRED', attempts: 1, lastStatus: 500 });
+  });
+});
+
+describe('acompanhamento e limpeza', () => {
+  const stats = async () =>
+    (await request(app.getHttpServer()).get('/api/platform/push').set('X-Platform-Key', PLATFORM_KEY).expect(200)).body;
+
+  it('a plataforma vê o tamanho da fila e o resultado dos envios', async () => {
+    await request(app.getHttpServer()).get('/api/platform/push').expect(401);
+    await prisma.pushDelivery.deleteMany();
+    const { pos, c, ref } = await scenario();
+    const sub = subscription();
+    await c.agent.post('/api/me/push/subscriptions').send(sub).expect(200);
+    await credit(pos, ref, 1).expect(201);
+    await push.dispatch();
+
+    failWith = { [sub.endpoint]: 500 };
+    await credit(pos, ref, 1).expect(201);
+    await push.dispatch();
+
+    const s = await stats();
+    expect(s).toMatchObject({
+      enabled: true,
+      queue: { pending: 1, pendingMovements: 1 },
+      last24h: { sent: 1, failed: 0, expired: 0 },
+      sentLastHour: 1,
+    });
+    expect(s.devices).toBeGreaterThanOrEqual(1);
+    expect(s.queue.oldestPendingSeconds).toBeGreaterThanOrEqual(0);
+
+    await prisma.pushDelivery.deleteMany();
+    expect((await stats()).queue).toEqual({ pending: 0, pendingMovements: 0, oldestPendingSeconds: null });
+  });
+
+  it('envios encerrados há mais de 7 dias são apagados; os pendentes e os recentes ficam', async () => {
+    await prisma.pushDelivery.deleteMany();
+    const { pos, c, ref } = await scenario();
+    await c.agent.post('/api/me/push/subscriptions').send(subscription()).expect(200);
+    for (let i = 0; i < 3; i++) await credit(pos, ref, 1).expect(201);
+    await push.dispatch();
+    const [old, pending] = await prisma.pushDelivery.findMany();
+    const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60_000);
+    await prisma.pushDelivery.update({ where: { id: old.id }, data: { createdAt: eightDaysAgo } });
+    await prisma.pushDelivery.update({ where: { id: pending.id }, data: { createdAt: eightDaysAgo, status: 'PENDING' } });
+
+    expect(await push.cleanup()).toBe(1);
+    const left = await prisma.pushDelivery.findMany();
+    expect(left.map((d) => d.id)).not.toContain(old.id);
+    expect(left).toHaveLength(2);
   });
 });
