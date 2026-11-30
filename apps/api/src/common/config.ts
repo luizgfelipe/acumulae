@@ -87,6 +87,10 @@ export const config = {
     get enabled() {
       return !!(this.publicKey && this.privateKey);
     },
+    /** PUSH_LOOP=off: este processo não envia (o envio roda no processo separado, dist/worker.js). */
+    get loop() {
+      return process.env.PUSH_LOOP?.trim().toLowerCase() !== 'off';
+    },
     /** Envios simultâneos para os serviços de push. */
     get concurrency() {
       return intEnv('PUSH_CONCURRENCY', 30, 1, 200);

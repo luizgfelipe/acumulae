@@ -112,6 +112,10 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy {
       return;
     }
     if (process.env.NODE_ENV === 'test') return; // os testes chamam dispatch() direto
+    if (!config.push.loop) {
+      this.logger.log('PUSH_LOOP=off: o envio de push roda em outro processo.');
+      return;
+    }
     this.timer = setInterval(() => void this.tick(), TICK_MS);
   }
 

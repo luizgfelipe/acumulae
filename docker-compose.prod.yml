@@ -24,7 +24,7 @@ services:
     build:
       context: ./apps/api
     restart: unless-stopped
-    environment:
+    environment: &api-env
       NODE_ENV: production
       PORT: 3001
       REGION: ${REGION:-BR}
@@ -49,6 +49,7 @@ services:
       PUSH_BATCH: ${PUSH_BATCH:-}
       PUSH_TIMEOUT_MS: ${PUSH_TIMEOUT_MS:-}
       PUSH_ANNOUNCEMENT_TTL_HOURS: ${PUSH_ANNOUNCEMENT_TTL_HOURS:-}
+      PUSH_LOOP: ${PUSH_LOOP:-on}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       APPLE_ENABLED: ${APPLE_ENABLED:-false}
@@ -58,6 +59,23 @@ services:
       APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY:-}
     depends_on:
       postgres:
+        condition: service_healthy
+
+  # Opcional: envio de push fora da API, para volume alto. Só sobe com COMPOSE_PROFILES=worker;
+  # nesse caso defina também PUSH_LOOP=off, para a API parar de enviar.
+  push-worker:
+    profiles: ["worker"]
+    build:
+      context: ./apps/api
+    restart: unless-stopped
+    entrypoint: ["node", "dist/worker.js"]
+    healthcheck:
+      disable: true
+    environment:
+      <<: *api-env
+      PUSH_LOOP: "on"
+    depends_on:
+      api:
         condition: service_healthy
 
   web:
