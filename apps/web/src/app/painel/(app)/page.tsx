@@ -114,7 +114,7 @@ export default function DashboardPage() {
         </div>
         <ul className="mt-4 grid gap-2 sm:grid-cols-2">
           {UPCOMING_SERVICES.map((s) => (
-            <li key={s.key}>
+            <li key={s.key} className="sm:last:odd:col-span-2">
               <Link
                 href={`/painel/servicos#${s.key}`}
                 className="flex h-full items-center gap-3 rounded-xl bg-white p-3 shadow-sm transition hover:shadow-md"

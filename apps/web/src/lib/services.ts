@@ -1,4 +1,4 @@
-import { MessageCircle, RefreshCw, Star, UtensilsCrossed } from 'lucide-react';
+import { MapPin, MessageCircle, RefreshCw, Star, UtensilsCrossed } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { tr } from '@/lib/region';
 
@@ -101,5 +101,24 @@ export const UPCOMING_SERVICES: UpcomingService[] = [
     fit: 'Quem depende de ser encontrado no Google e no Maps',
     icon: Star,
     tone: 'bg-secondary-100 text-secondary-900',
+  },
+  {
+    key: 'guia',
+    title: tr('Guia de estabelecimentos no app', 'Guia de estabelecimentos na app'),
+    short: tr('Clientes da sua cidade encontram você no app', 'Os clientes da sua localidade encontram-no na app'),
+    headline: 'Seja encontrado por quem já usa o Acumulaê',
+    text: tr(
+      'O app vai ganhar uma tela de estabelecimentos, onde o cliente procura quem tem programa de fidelidade na cidade dele e entra no seu com um toque.',
+      'A app vai ganhar um ecrã de estabelecimentos, onde o cliente procura quem tem programa de fidelidade na sua localidade e adere ao seu com um toque.',
+    ),
+    points: [
+      tr('Busca por cidade e por segmento (pizzaria, cafeteria, barbearia…)', 'Pesquisa por localidade e por segmento (pizzaria, cafetaria, barbearia…)'),
+      tr('Mostra seu logo, seu endereço e a recompensa do seu programa', 'Mostra o seu logótipo, a sua morada e a recompensa do seu programa'),
+      tr('O cliente entra no programa pelo app, antes mesmo da primeira visita', 'O cliente adere ao programa pela app, ainda antes da primeira visita'),
+      tr('Você decide se quer aparecer, em Perfil', 'Decide se quer aparecer, em Perfil'),
+    ],
+    fit: 'Quem quer clientes novos, além de fazer voltar os que já tem',
+    icon: MapPin,
+    tone: 'bg-sky-100 text-sky-700',
   },
 ];

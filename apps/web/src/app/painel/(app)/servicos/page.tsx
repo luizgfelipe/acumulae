@@ -49,7 +49,7 @@ export default function ServicesPage() {
       {/* Serviços */}
       <div className="grid gap-4 xl:grid-cols-2">
         {UPCOMING_SERVICES.map((s) => (
-          <Card key={s.key} className="flex flex-col p-0">
+          <Card key={s.key} className="flex flex-col p-0 xl:last:odd:col-span-2">
             <div id={s.key} className="flex flex-1 scroll-mt-20 flex-col p-5 sm:p-6">
               <div className="flex items-start justify-between gap-3">
                 <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${s.tone}`}>
