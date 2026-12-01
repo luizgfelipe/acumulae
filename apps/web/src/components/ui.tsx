@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes, forwardRef, useEffect } from 'react';
+import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes, forwardRef, useEffect, useState } from 'react';
+import { tr } from '@/lib/region';
 
 export function cx(...c: Array<string | false | null | undefined>) {
   return c.filter(Boolean).join(' ');
@@ -71,18 +72,55 @@ export function LinkButton({
 }
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
-  { className, ...rest },
+  { className, type, ...rest },
   ref,
 ) {
-  return (
+  // Campo de senha ganha o botão de olho para mostrar o que foi digitado.
+  const [shown, setShown] = useState(false);
+  const isPassword = type === 'password';
+  const input = (
     <input
       ref={ref}
       {...rest}
+      type={isPassword && shown ? 'text' : type}
       className={cx(
         'h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-base outline-none placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100',
+        isPassword && 'pr-11',
         className,
       )}
     />
+  );
+  if (!isPassword) return input;
+  const label = shown ? tr('Ocultar senha', 'Ocultar palavra-passe') : tr('Mostrar senha', 'Mostrar palavra-passe');
+  return (
+    <div className="relative">
+      {input}
+      <button
+        type="button"
+        onClick={() => setShown((s) => !s)}
+        aria-label={label}
+        aria-pressed={shown}
+        title={label}
+        disabled={rest.disabled}
+        className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-xl text-stone-500 transition-colors hover:text-stone-800 disabled:opacity-50"
+      >
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          {shown ? (
+            <>
+              <path d="M10.6 5.2A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1" />
+              <path d="M6.6 6.6A17.300 17.300 0 0 0 2 12s3.500 7 10 7a10.300 10.300 0 0 0 5.400-1.600" />
+              <path d="M9.900 9.900a3 3 0 0 0 4.200 4.200" />
+              <path d="M3 3l18 18" />
+            </>
+          ) : (
+            <>
+              <path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z" />
+              <circle cx="12" cy="12" r="3" />
+            </>
+          )}
+        </svg>
+      </button>
+    </div>
   );
 });
 
