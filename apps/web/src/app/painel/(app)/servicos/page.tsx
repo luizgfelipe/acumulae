@@ -1,61 +1,12 @@
 'use client';
 
-import { MessageCircle, RefreshCw, Star } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { Check, Sparkles } from 'lucide-react';
 import { usePanel } from '@/components/panel-context';
 import { Badge, Card } from '@/components/ui';
 import { WhatsAppIcon } from '@/components/whatsapp-icon';
 import { SALES_WHATSAPP, salesContactUrl } from '@/lib/contact';
 import { tr } from '@/lib/region';
-
-/**
- * Serviços em estudo: ainda não existem. O pedido vai para o comercial do Acumulaê com o nome do serviço
- * na mensagem, e é por ela que medimos a procura antes de construir.
- */
-const SERVICES: Array<{ key: string; title: string; text: string; examples: string[]; icon: LucideIcon }> = [
-  {
-    key: 'automacoes',
-    title: 'Automações de retorno',
-    text: tr(
-      'O Acumulaê chama seus clientes de volta sozinho, sem você precisar lembrar de enviar.',
-      'O Acumulaê chama os seus clientes de volta sozinho, sem ter de se lembrar de enviar.',
-    ),
-    examples: [
-      tr('Parabéns e um mimo no aniversário', 'Parabéns e uma oferta no aniversário'),
-      tr('"Sentimos sua falta" para quem sumiu há 30 dias', '"Sentimos a sua falta" para quem não aparece há 30 dias'),
-      tr('Aviso para quem está a 1 selo da recompensa', 'Aviso para quem está a 1 carimbo da recompensa'),
-    ],
-    icon: RefreshCw,
-  },
-  {
-    key: 'whatsapp',
-    title: 'Campanhas pelo WhatsApp',
-    text: tr(
-      'Suas promoções chegam no WhatsApp do cliente, e não só para quem instalou o app.',
-      'As suas promoções chegam ao WhatsApp do cliente, e não só a quem instalou a app.',
-    ),
-    examples: [
-      'Envio para todos ou por filtro (aniversariantes, inativos)',
-      'Só para quem aceitou receber promoções',
-      tr('Chega em quem não ativou as notificações no celular', 'Chega a quem não ativou as notificações no telemóvel'),
-    ],
-    icon: MessageCircle,
-  },
-  {
-    key: 'avaliacoes',
-    title: 'Avaliações no Google',
-    text: tr(
-      'Depois da visita, o cliente é convidado a avaliar seu estabelecimento no Google.',
-      'Depois da visita, o cliente é convidado a avaliar o seu estabelecimento no Google.',
-    ),
-    examples: [
-      tr('Convite automático depois do selo', 'Convite automático depois do carimbo'),
-      tr('Mais avaliações, mais gente encontrando você no Google', 'Mais avaliações, mais pessoas a encontrá-lo no Google'),
-      tr('Você fica sabendo quando alguém não gostou', 'Fica a saber quando alguém não gostou'),
-    ],
-    icon: Star,
-  },
-];
+import { UPCOMING_SERVICES } from '@/lib/services';
 
 export default function ServicesPage() {
   const tenantName = usePanel().me.context?.tenantName ?? '';
@@ -65,46 +16,104 @@ export default function ServicesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Novos serviços</h1>
-        <p className="max-w-2xl text-stone-600">
+      {/* Abertura */}
+      <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-6 text-white shadow-sm sm:p-8">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide">
+          <Sparkles className="h-3.5 w-3.5" aria-hidden />
+          Em breve
+        </span>
+        <h1 className="mt-3 max-w-2xl text-2xl font-extrabold leading-tight sm:text-3xl">
+          Novos serviços para o seu cliente voltar mais vezes
+        </h1>
+        <p className="mt-2 max-w-2xl text-white/90">
           {tr(
-            `Estamos decidindo o que construir primeiro. Diga o que interessa ao seu negócio: a conversa abre no ${channel}, e os mais pedidos saem antes.`,
-            `Estamos a decidir o que construir primeiro. Diga o que interessa ao seu negócio: a conversa abre no ${channel}, e os mais pedidos saem primeiro.`,
+            `O cartão fidelidade é só o começo. Estamos preparando ${UPCOMING_SERVICES.length} serviços que usam a base de clientes que você já tem no Acumulaê. Diga quais interessam ao seu negócio: os mais pedidos saem primeiro.`,
+            `O cartão de fidelidade é só o começo. Estamos a preparar ${UPCOMING_SERVICES.length} serviços que usam a base de clientes que já tem no Acumulaê. Diga quais interessam ao seu negócio: os mais pedidos saem primeiro.`,
           )}
         </p>
-      </div>
+        <ul className="mt-5 flex flex-wrap gap-2">
+          {UPCOMING_SERVICES.map((s) => (
+            <li key={s.key}>
+              <a
+                href={`#${s.key}`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-sm font-medium transition-colors hover:bg-white/25"
+              >
+                <s.icon className="h-4 w-4" aria-hidden />
+                {s.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {SERVICES.map((s) => (
-          <Card key={s.key} className="flex flex-col">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-700">
-                <s.icon className="h-5 w-5" aria-hidden />
-              </span>
-              <Badge color="amber">Em breve</Badge>
+      {/* Serviços */}
+      <div className="grid gap-4 xl:grid-cols-2">
+        {UPCOMING_SERVICES.map((s) => (
+          <Card key={s.key} className="flex flex-col p-0">
+            <div id={s.key} className="flex flex-1 scroll-mt-20 flex-col p-5 sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${s.tone}`}>
+                  <s.icon className="h-6 w-6" aria-hidden />
+                </span>
+                <Badge color="amber">Em breve</Badge>
+              </div>
+              <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-stone-500">{s.title}</p>
+              <h2 className="mt-1 text-xl font-bold leading-snug text-stone-900">{s.headline}</h2>
+              <p className="mt-2 text-sm text-stone-600">{s.text}</p>
+              <ul className="mt-4 space-y-2 text-sm text-stone-800">
+                {s.points.map((p) => (
+                  <li key={p} className="flex gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" strokeWidth={3} aria-hidden />
+                    <span>{p}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
+                <span className="font-semibold text-stone-800">Ideal para:</span> {s.fit}
+              </p>
             </div>
-            <h2 className="font-semibold">{s.title}</h2>
-            <p className="mt-1 text-sm text-stone-600">{s.text}</p>
-            <ul className="mt-3 mb-5 list-disc space-y-1 pl-5 text-sm text-stone-700">
-              {s.examples.map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-            </ul>
-            <ContactLink href={link(`Interesse: ${s.title}`, `tenho interesse em: ${s.title}.`)} className="mt-auto">
-              Tenho interesse
-            </ContactLink>
+            <div className="border-t border-stone-100 p-4 sm:px-6">
+              <ContactLink href={link(`Interesse: ${s.title}`, `tenho interesse em: ${s.title}.`)} className="w-full">
+                Tenho interesse
+              </ContactLink>
+            </div>
           </Card>
         ))}
       </div>
+
+      {/* Como funciona */}
+      <Card>
+        <h2 className="font-semibold">{tr('O que acontece quando você clica', 'O que acontece quando clica')}</h2>
+        <ol className="mt-3 grid gap-4 text-sm text-stone-700 sm:grid-cols-3">
+          {[
+            tr(
+              `A conversa abre no ${channel} com a mensagem já escrita. É só enviar.`,
+              `A conversa abre no ${channel} com a mensagem já escrita. Basta enviar.`,
+            ),
+            tr(
+              'A gente responde, entende como o serviço ajudaria o seu negócio e anota o seu interesse.',
+              'Respondemos, percebemos como o serviço ajudaria o seu negócio e registamos o seu interesse.',
+            ),
+            tr(
+              'Quando o serviço ficar pronto, você é avisado antes. Demonstrar interesse não gera cobrança nem compromisso.',
+              'Quando o serviço estiver pronto, é avisado primeiro. Mostrar interesse não gera cobrança nem compromisso.',
+            ),
+          ].map((step, i) => (
+            <li key={i} className="flex gap-3">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">{i + 1}</span>
+              <span>{step}</span>
+            </li>
+          ))}
+        </ol>
+      </Card>
 
       <Card className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-semibold">Precisa de outra coisa?</h2>
           <p className="text-sm text-stone-600">
             {tr(
-              'Cardápio online, agendamento, mais unidades ou um plano maior: conte para a gente.',
-              'Menu online, marcações, mais unidades ou um plano maior: fale connosco.',
+              'Agendamento, mais unidades, um plano maior ou uma ideia sua: conte para a gente.',
+              'Marcações, mais unidades, um plano maior ou uma ideia sua: fale connosco.',
             )}
           </p>
         </div>

@@ -1,11 +1,13 @@
 'use client';
 
 import { LOCALE, tr } from '@/lib/region';
+import { Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { usePanel } from '@/components/panel-context';
 import { Alert, Card, FullPageSpinner } from '@/components/ui';
 import { staffApi } from '@/lib/api';
 import { formatDate } from '@/lib/format';
+import { UPCOMING_SERVICES } from '@/lib/services';
 import { useLoad } from '@/lib/use-load';
 
 interface Dashboard {
@@ -92,6 +94,43 @@ export default function DashboardPage() {
           ›
         </span>
       </Link>
+
+      {/* Serviços em estudo: leva para a página onde o gestor diz o que interessa. */}
+      <section className="rounded-2xl border border-brand-200 bg-brand-50 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-brand-700">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden />
+              Em breve no Acumulaê
+            </p>
+            <h2 className="mt-1 text-lg font-bold text-brand-900">Novos serviços para o seu negócio</h2>
+          </div>
+          <Link
+            href="/painel/servicos"
+            className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700"
+          >
+            Conhecer e pedir
+          </Link>
+        </div>
+        <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+          {UPCOMING_SERVICES.map((s) => (
+            <li key={s.key}>
+              <Link
+                href={`/painel/servicos#${s.key}`}
+                className="flex h-full items-center gap-3 rounded-xl bg-white p-3 shadow-sm transition hover:shadow-md"
+              >
+                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${s.tone}`}>
+                  <s.icon className="h-5 w-5" aria-hidden />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-stone-900">{s.title}</span>
+                  <span className="block text-xs text-stone-600">{s.short}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

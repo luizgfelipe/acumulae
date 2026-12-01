@@ -199,7 +199,7 @@ function SideMenu({
           <Sparkles className="h-4 w-4 shrink-0" aria-hidden />
           <span>
             <span className="block font-semibold">Novos serviços</span>
-            <span className="block text-xs opacity-80">{tr('Diga o que você quer no Acumulaê', 'Diga o que quer no Acumulaê')}</span>
+            <span className="block text-xs opacity-80">Em breve: veja e peça o seu</span>
           </span>
         </Link>
       </div>
