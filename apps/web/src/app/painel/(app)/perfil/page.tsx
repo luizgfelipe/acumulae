@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { usePanel } from '@/components/panel-context';
 import { AddressForm } from '@/components/address-form';
 import { CardPreview } from '@/components/card-preview';
@@ -32,9 +32,28 @@ interface Profile {
 type Msg = { kind: 'success' | 'error'; text: string } | null;
 
 type Tab = 'dados' | 'aparencia';
-const TABS: Array<[Tab, string]> = [
-  ['dados', 'Dados'],
-  ['aparencia', 'Aparência do cartão'],
+const TABS: Array<[Tab, string, string, ReactNode]> = [
+  [
+    'dados',
+    'Dados',
+    tr('Segmento, WhatsApp e endereço', 'Segmento, WhatsApp e morada'),
+    <>
+      <path d="M3 9l1.5-5h15L21 9" />
+      <path d="M4 9v11h16V9" />
+      <path d="M9 20v-6h6v6" />
+    </>,
+  ],
+  [
+    'aparencia',
+    'Aparência do cartão',
+    tr('Logo, cores, modelo e selo', 'Logótipo, cores, modelo e carimbo'),
+    <>
+      <path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3A3.7 3.7 0 0 0 21 10.7C21 6.4 17 3 12 3z" />
+      <circle cx="7.5" cy="11.5" r="1" />
+      <circle cx="10.5" cy="7.5" r="1" />
+      <circle cx="15.5" cy="7.5" r="1" />
+    </>,
+  ],
 ];
 
 export default function ProfilePage() {
@@ -85,21 +104,39 @@ export default function ProfilePage() {
         </Link>
       </div>
 
-      <div className="flex gap-1 rounded-xl bg-stone-200/70 p-1 text-sm font-medium" role="tablist">
-        {TABS.map(([key, label]) => (
-          <button
-            key={key}
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => choose(key)}
-            className={cx(
-              'flex-1 rounded-lg px-3 py-2 transition-colors',
-              tab === key ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900',
-            )}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="grid grid-cols-2 gap-3" role="tablist">
+        {TABS.map(([key, label, hint, icon]) => {
+          const active = tab === key;
+          return (
+            <button
+              key={key}
+              role="tab"
+              aria-selected={active}
+              onClick={() => choose(key)}
+              className={cx(
+                'flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition sm:p-4',
+                active
+                  ? 'border-accent-600 bg-white shadow-sm'
+                  : 'border-stone-200 bg-white/60 hover:border-accent-600/50 hover:bg-white',
+              )}
+            >
+              <span
+                className={cx(
+                  'grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors',
+                  active ? 'bg-accent-600 text-white' : 'bg-accent-100 text-accent-700',
+                )}
+              >
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  {icon}
+                </svg>
+              </span>
+              <span className="min-w-0">
+                <span className={cx('block text-sm font-semibold sm:text-base', active ? 'text-stone-900' : 'text-stone-700')}>{label}</span>
+                <span className="hidden text-xs text-stone-500 sm:block">{hint}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {tab === 'dados' ? (
