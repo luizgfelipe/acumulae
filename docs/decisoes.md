@@ -143,6 +143,13 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
   - Só aparece **enquanto o estabelecimento estiver ativo** (`tenants.status = ACTIVE`): suspenso sai do guia na hora e volta ao ser reativado, sem mexer na autorização. Dentro dele, só as unidades ativas e com cidade/UF (endereço pelo CEP).
 
 
+## WhatsApp do estabelecimento e novos serviços (01/12/2026)
+
+- **Botão "Falar no WhatsApp" no cartão do cliente:** o gestor informa o WhatsApp de atendimento em Perfil → Dados (`whatsapp` em `PUT /api/admin/profile`; vazio ou `null` remove). Fica em `tenants.whatsapp`, em E.164, e número inválido é recusado (`INVALID_WHATSAPP`). O detalhe do cartão (`GET /api/me/memberships/{id}`) devolve `tenant.whatsapp`, e o app abre `wa.me` com uma mensagem pronta ("Sou cliente do … e vim pelo Acumulaê"). Sem número, ou com o estabelecimento suspenso, o botão não aparece.
+- **Um número por estabelecimento,** não por unidade: redes com um WhatsApp por loja ficam para depois (o cartão vale na rede inteira).
+- **Novos serviços no painel** (`/painel/servicos`, botão em destaque no menu): mostra três serviços que **ainda não existem** (automações de retorno, campanhas pelo WhatsApp e avaliações no Google), marcados como "Em breve", cada um com "Tenho interesse". O botão abre o WhatsApp comercial do Acumulaê (`SALES_WHATSAPP` em `apps/web/src/lib/contact.ts`) com o nome do estabelecimento e do serviço na mensagem; "Quero um upgrade" e "Sugerir um serviço" vão para o mesmo número. Sem `SALES_WHATSAPP`, os pedidos vão por e-mail com o mesmo texto.
+- **Como medimos a procura:** pelas mensagens recebidas, que já dizem o serviço. Cliques que não viram mensagem não são contados (não há registro no servidor).
+
 ## Leitor de QR no app do cliente (20/11/2026)
 
 - **Ler QR** (`/ler`, na barra de baixo e ao lado de "Meu QR" na tela de cartões): o cliente lê pela câmera do app o QR do balcão (`/e/{slug}`) ou o QR temporário do caixa (`/c/{token}`), sem precisar abrir a câmera do celular. O app só aproveita o caminho do link (nunca o domínio), então um QR de outro site é recusado em vez de virar redirecionamento. Se o cliente ler um QR pessoal (`AC1.`), o app avisa que é o QR de um cliente.
