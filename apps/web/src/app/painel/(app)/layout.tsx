@@ -1,5 +1,6 @@
 'use client';
 
+import { Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
@@ -184,6 +185,24 @@ function SideMenu({
           );
         })}
       </nav>
+      <div className="px-3 pb-3 pt-1">
+        <Link
+          href="/painel/servicos"
+          aria-current={pathname.startsWith('/painel/servicos') ? 'page' : undefined}
+          className={cx(
+            'flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm transition-colors',
+            pathname.startsWith('/painel/servicos')
+              ? 'border-brand-600 bg-brand-50 text-brand-700'
+              : 'border-brand-600/30 bg-brand-50/60 text-brand-700 hover:bg-brand-50',
+          )}
+        >
+          <Sparkles className="h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            <span className="block font-semibold">Novos serviços</span>
+            <span className="block text-xs opacity-80">{tr('Diga o que você quer no Acumulaê', 'Diga o que quer no Acumulaê')}</span>
+          </span>
+        </Link>
+      </div>
       <div className="mt-auto space-y-1 border-t border-stone-100 px-3 py-3 text-sm">
         <Link href="/caixa" className="block rounded-lg px-3 py-2.5 font-semibold text-accent-600 hover:bg-accent-100 transition-colors">
           Abrir o caixa →
