@@ -8,7 +8,9 @@ import { StampGrid } from '@/components/stamps';
 import { Alert, Badge, Button, Card, FullPageSpinner, LinkButton, TenantAvatar, cx } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { cardDisplay, leftoverLabel, rewardsLabel } from '@/lib/card-display';
+import { WhatsAppIcon } from '@/components/whatsapp-icon';
 import { BrandColors, cardTheme } from '@/lib/card-theme';
+import { whatsappUrl } from '@/lib/contact';
 import type { StampStyle } from '@/lib/stamp-icons';
 import { LEDGER_LABELS, formatMoney, formatDate, formatDateTime, formatShortDate, plural } from '@/lib/format';
 import { tr } from '@/lib/region';
@@ -26,7 +28,7 @@ interface Detail {
   unitLabel: string;
   unitLabelPlural: string;
   rewardDescription: string;
-  tenant: BrandColors & StampStyle & { name: string; logoUrl: string | null; active: boolean };
+  tenant: BrandColors & StampStyle & { name: string; logoUrl: string | null; active: boolean; whatsapp: string | null };
   rules: { redeemWeekdaysText: string | null; redeemBlockedToday: string | null };
   firstVisitAt: string | null;
   marketingConsent: boolean | null;
@@ -166,6 +168,18 @@ function MembershipPage() {
             )}
           </div>
         </div>
+
+        {d.tenant.whatsapp && d.tenant.active && (
+          <a
+            href={whatsappUrl(d.tenant.whatsapp, tr(`Olá! Sou cliente do ${d.tenant.name} e vim pelo Acumulaê.`, `Olá! Sou cliente do ${d.tenant.name} e venho pelo Acumulaê.`))}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-600/30 bg-white font-semibold text-emerald-700 shadow-sm transition-colors hover:bg-emerald-50"
+          >
+            <WhatsAppIcon className="h-5 w-5" />
+            Falar no WhatsApp
+          </a>
+        )}
 
         {d.tenant.active && !d.programActive && (
           <Alert kind="info">

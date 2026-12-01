@@ -10,6 +10,7 @@ import { AddressFields, addressPayload, draftOf, sameDraft } from '@/lib/address
 import { errorMessage, staffApi } from '@/lib/api';
 import { BrandColors, CARD_STYLES, CardStyle, cardTheme, contrastRatio } from '@/lib/card-theme';
 import { STAMP_ICONS, StampStyle, stampIconOf } from '@/lib/stamp-icons';
+import { formatE164, maskPhoneInput } from '@/lib/format';
 import { prepareLogo } from '@/lib/image';
 import { tr } from '@/lib/region';
 import { useLoad } from '@/lib/use-load';
@@ -21,7 +22,7 @@ interface Segment {
 }
 
 interface Profile {
-  tenant: { name: string; slug: string; segment: string | null; showInDirectory: boolean; signupUrl: string };
+  tenant: { name: string; slug: string; segment: string | null; showInDirectory: boolean; whatsapp: string | null; signupUrl: string };
   segments: Segment[];
   branding: BrandColors & StampStyle & { logoUrl: string | null; version: number };
   stampOptions: { icons: string[]; allowedIcons: string[]; customImage: boolean; planName: string };
@@ -474,7 +475,10 @@ function AboutCard({ profile, onSaved }: { profile: Profile; onSaved: (p: Profil
   const [listed, setListed] = useState(profile.tenant.showInDirectory);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
-  const dirty = segment !== (profile.tenant.segment ?? '') || listed !== profile.tenant.showInDirectory;
+  const savedWhatsapp = profile.tenant.whatsapp ? formatE164(profile.tenant.whatsapp) : '';
+  const [whatsapp, setWhatsapp] = useState(savedWhatsapp);
+  const whatsappChanged = whatsapp.trim() !== savedWhatsapp;
+  const dirty = segment !== (profile.tenant.segment ?? '') || listed !== profile.tenant.showInDirectory || whatsappChanged;
 
   const groups = profile.segments.reduce<Record<string, Segment[]>>((acc, s) => {
     (acc[s.group] ??= []).push(s);
@@ -486,7 +490,11 @@ function AboutCard({ profile, onSaved }: { profile: Profile; onSaved: (p: Profil
     setBusy(true);
     setMsg(null);
     try {
-      onSaved(await staffApi<Profile>('/api/admin/profile', { method: 'PUT', body: { segment: segment || null, showInDirectory: listed } }));
+      // O WhatsApp só vai quando mudou; vazio remove o botão do cartão.
+      const body = { segment: segment || null, showInDirectory: listed, ...(whatsappChanged ? { whatsapp: whatsapp.trim() || null } : {}) };
+      const p = await staffApi<Profile>('/api/admin/profile', { method: 'PUT', body });
+      setWhatsapp(p.tenant.whatsapp ? formatE164(p.tenant.whatsapp) : '');
+      onSaved(p);
       setMsg({ kind: 'success', text: tr('Alterações salvas.', 'Alterações guardadas.') });
     } catch (err) {
       setMsg({ kind: 'error', text: errorMessage(err) });
@@ -527,6 +535,19 @@ function AboutCard({ profile, onSaved }: { profile: Profile; onSaved: (p: Profil
               </optgroup>
             ))}
           </Select>
+        </Field>
+        <Field
+          label="WhatsApp de atendimento"
+          hint='Opcional. Com ele, o cartão do cliente ganha o botão "Falar no WhatsApp", que abre a conversa com este número.'
+        >
+          <Input
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(maskPhoneInput(e.target.value))}
+            inputMode="tel"
+            autoComplete="off"
+            placeholder={tr('(47) 9 9999-9999', '912 345 678')}
+            maxLength={30}
+          />
         </Field>
         <div className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 p-3">
           <div>
