@@ -743,6 +743,32 @@ describe('Endereço pelo CEP e segmento', () => {
     await pos.put('/api/admin/profile').send({ address: { ...found, state: 'XX' } }).expect(400);
   });
 
+  it('o WhatsApp do estabelecimento é gravado em E.164 e aparece no cartão do cliente', async () => {
+    const { t, pos } = await setup();
+    const c = await customerAgent(app);
+    await credit(pos, (await resolveQr(pos, await personalQr(c.agent))).customerRef, 1).expect(201);
+    const m = await prisma.membership.findFirstOrThrow({ where: { tenantId: t.tenantId } });
+    const card = () => c.agent.get(`/api/me/memberships/${m.id}`).expect(200);
+
+    let r = await pos.get('/api/admin/profile').expect(200);
+    expect(r.body.tenant.whatsapp).toBeNull();
+    expect((await card()).body.tenant.whatsapp).toBeNull();
+
+    r = await pos.put('/api/admin/profile').send({ whatsapp: '(47) 99912-3456' }).expect(200);
+    expect(r.body.tenant.whatsapp).toBe('+5547999123456');
+    expect((await card()).body.tenant.whatsapp).toBe('+5547999123456');
+
+    // Número inválido é recusado e não apaga o que já estava gravado.
+    r = await pos.put('/api/admin/profile').send({ whatsapp: '123' }).expect(400);
+    expect(r.body.code).toBe('INVALID_WHATSAPP');
+    // Salvar outro campo não mexe no WhatsApp; vazio remove.
+    r = await pos.put('/api/admin/profile').send({ segment: 'CAFETERIA' }).expect(200);
+    expect(r.body.tenant.whatsapp).toBe('+5547999123456');
+    r = await pos.put('/api/admin/profile').send({ whatsapp: '' }).expect(200);
+    expect(r.body.tenant.whatsapp).toBeNull();
+    expect((await card()).body.tenant.whatsapp).toBeNull();
+  });
+
   it('a unidade nova guarda cidade e UF', async () => {
     const { pos } = await setup({ plan: 'REDE' });
     const r = await pos

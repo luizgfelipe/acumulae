@@ -204,6 +204,8 @@ export class MeService {
         logoUrl: logoUrlOf(m.tenant.slug, m.tenant.branding),
         ...brandStyle(m.tenant.slug, m.tenant.branding, visualAllowance((await resolvePlan(this.prisma, m.tenant)).plan)),
         active: m.tenant.status === 'ACTIVE',
+        /** WhatsApp de atendimento (E.164) para o botão do cartão; null = sem botão. */
+        whatsapp: m.tenant.whatsapp,
       },
       rules: {
         goal: p.goal,

@@ -94,6 +94,8 @@ model Tenant {
   segment         String?
   /// Aparece no guia de estabelecimentos do app (o gestor pode desligar). Só vale com o estabelecimento ativo.
   showInDirectory Boolean      @default(true) @map("show_in_directory")
+  /// WhatsApp de atendimento (E.164), mostrado como botão no cartão do cliente. null = sem botão.
+  whatsapp        String?
   /// Unidades extras contratadas, além das inclusas no plano.
   extraStores     Int          @default(0) @map("extra_stores")
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)

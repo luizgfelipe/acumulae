@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { addressData, addressInputSchema, addressView } from '../common/address';
 import { config } from '../common/config';
 import { badRequest, conflict, notFound } from '../common/errors';
-import { maskPhone } from '../common/phone';
+import { maskPhone, normalizePhone } from '../common/phone';
 import { BRANDING_SELECT, brandStyle, cardStyleSchema, logoDataUrlSchema, logoUrlOf, parseLogo, stampImageDataUrlSchema } from '../common/branding';
 import {
   activeStores,
@@ -49,6 +49,8 @@ export const profileUpdateSchema = z.object({
   segment: z.enum(SEGMENT_CODES).nullable().optional(),
   /** Aparecer no guia de estabelecimentos do app. */
   showInDirectory: z.boolean().optional(),
+  /** WhatsApp de atendimento, mostrado no cartão do cliente. null ou vazio = sem botão. */
+  whatsapp: z.string().trim().max(30).nullable().optional(),
 });
 export const storeCreateSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -287,7 +289,7 @@ export class AdminService {
       this.plan(ctx.tenantId),
     ]);
     return {
-      tenant: { name: tenant.name, slug: tenant.slug, segment: tenant.segment, showInDirectory: tenant.showInDirectory, signupUrl: `${config.publicUrl}/e/${tenant.slug}` },
+      tenant: { name: tenant.name, slug: tenant.slug, segment: tenant.segment, showInDirectory: tenant.showInDirectory, whatsapp: tenant.whatsapp, signupUrl: `${config.publicUrl}/e/${tenant.slug}` },
       segments: SEGMENTS,
       // O que o cliente vê hoje: o que o plano vigente não libera aparece no padrão.
       branding: {
@@ -308,10 +310,18 @@ export class AdminService {
 
   async updateProfile(ctx: AdminCtx, input: z.infer<typeof profileUpdateSchema>) {
     const store = await this.mainStore(ctx.tenantId);
+    // undefined = não mexe; null ou vazio = remove o botão do cartão.
+    let whatsapp: string | null | undefined;
+    if (input.whatsapp !== undefined) {
+      whatsapp = input.whatsapp ? normalizePhone(input.whatsapp) : null;
+      if (input.whatsapp && !whatsapp) {
+        throw badRequest('INVALID_WHATSAPP', tr('WhatsApp inválido. Informe o número com DDD.', 'WhatsApp inválido. Indique o número completo.'));
+      }
+    }
     await this.prisma.$transaction(async (tx) => {
       await tx.store.update({ where: { id: store.id }, data: { name: input.storeName, ...addressData(input.address) } });
-      if (input.segment !== undefined || input.showInDirectory !== undefined) {
-        await tx.tenant.update({ where: { id: ctx.tenantId }, data: { segment: input.segment, showInDirectory: input.showInDirectory } });
+      if (input.segment !== undefined || input.showInDirectory !== undefined || whatsapp !== undefined) {
+        await tx.tenant.update({ where: { id: ctx.tenantId }, data: { segment: input.segment, showInDirectory: input.showInDirectory, whatsapp } });
       }
     });
     return this.profile(ctx);
