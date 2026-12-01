@@ -113,6 +113,11 @@ escolhida pela variável `REGION`:
 - Textos que mudam entre os países ficam juntos no código: `tr('texto pt-BR', 'texto pt-PT')`.
   Ao escrever um texto novo visível ao utilizador, escreva as duas variantes.
 - Para subir Portugal no Dokploy: um segundo serviço Compose com este mesmo `docker-compose.prod.yml`,
-  `REGION=PT`, `PUBLIC_URL=https://acumulae.com` e `MAIL_FROM`/`VAPID_SUBJECT` com o domínio .com.
+  `REGION=PT`, `PUBLIC_URL=https://acumulae.com`, `MAIL_FROM`/`VAPID_SUBJECT` com o domínio .com e o
+  `SALES_WHATSAPP` de Portugal.
+- `SALES_WHATSAPP` (ex.: `+5547999990000`) é o WhatsApp comercial que recebe os pedidos de "Novos serviços"
+  do painel, um por instância. Como o `REGION`, vira `NEXT_PUBLIC_SALES_WHATSAPP` no **build** do web: trocar
+  exige refazer o deploy. Vazio, os pedidos vão por e-mail. No `npm run dev`, defina `NEXT_PUBLIC_SALES_WHATSAPP`
+  em `apps/web/.env.local`.
 - Os preços dos planos são os mesmos números nas duas instâncias (59,90 vira 59,90 €); ajuste com a API da plataforma.
 - Os Termos e a Política de Privacidade em pt-PT (RGPD) são texto-base: revisar com assessoria jurídica antes de publicar.

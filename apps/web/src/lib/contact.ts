@@ -6,9 +6,10 @@ export const mailtoContact = (subject: string) => `mailto:${CONTACT_EMAIL}?subje
 
 /**
  * WhatsApp comercial do Acumulaê (E.164, ex.: '+5547999990000'), para onde vão os pedidos de novos serviços do painel.
+ * Vem do SALES_WHATSAPP do deploy, um por instância (BR e PT), e é fixado no build (NEXT_PUBLIC_SALES_WHATSAPP).
  * Vazio = os pedidos vão por e-mail.
  */
-export const SALES_WHATSAPP = '';
+export const SALES_WHATSAPP = (process.env.NEXT_PUBLIC_SALES_WHATSAPP ?? '').replace(/\D/g, '');
 
 /** Link do WhatsApp para um número em E.164, com a mensagem já escrita. */
 export function whatsappUrl(e164: string, text?: string) {

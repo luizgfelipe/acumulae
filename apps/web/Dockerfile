@@ -11,6 +11,9 @@ ARG API_INTERNAL_URL=http://api:3001
 # País da instância (BR ou PT): fixa língua, moeda e formatos no build.
 ARG REGION=BR
 ENV NEXT_PUBLIC_REGION=$REGION
+# WhatsApp comercial do Acumulaê (E.164), para os pedidos de novos serviços do painel. Vazio = e-mail.
+ARG SALES_WHATSAPP=
+ENV NEXT_PUBLIC_SALES_WHATSAPP=$SALES_WHATSAPP
 ENV API_INTERNAL_URL=$API_INTERNAL_URL
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules

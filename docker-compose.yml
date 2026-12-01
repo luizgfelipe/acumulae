@@ -48,6 +48,7 @@ services:
       args:
         API_INTERNAL_URL: http://api:3001
         REGION: ${REGION:-BR}
+        SALES_WHATSAPP: ${SALES_WHATSAPP:-}
     environment:
       NODE_ENV: production
       PORT: 3000
