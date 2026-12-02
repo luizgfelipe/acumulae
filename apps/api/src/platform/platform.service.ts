@@ -124,12 +124,13 @@ export class PlatformService {
       throw conflict('TENANT_SLUG_EXISTS', 'Já existe um estabelecimento com este slug.', { tenantId: existing.id });
     }
 
+    // Fora da transação: reprocessar a imagem não deve segurar uma conexão do banco.
+    const logo = input.branding?.logo ? await parseLogo(input.branding.logo) : null;
     try {
       const result = await this.prisma.$transaction(async (tx) => {
         const tenant = await tx.tenant.create({
           data: { name: input.name, slug: input.slug, plan: input.plan, segment: input.segment ?? null, showInDirectory: input.showInDirectory, planExpiresAt: input.planExpiresAt !== undefined ? input.planExpiresAt : defaultExpiry(input.plan), extraStores: input.extraStores },
         });
-        const logo = input.branding?.logo ? parseLogo(input.branding.logo) : null;
         await tx.tenantBranding.create({
           data: {
             tenantId: tenant.id,
@@ -255,6 +256,8 @@ export class PlatformService {
     if (planExpiresAt === undefined && input.plan && input.plan !== current.plan) {
       if (input.plan === PILOT_PLAN || current.plan === PILOT_PLAN) planExpiresAt = defaultExpiry(input.plan);
     }
+    // Fora da transação: reprocessar a imagem não deve segurar uma conexão do banco.
+    const logo = input.branding?.logo ? await parseLogo(input.branding.logo) : null;
     await this.prisma.$transaction(async (tx) => {
       if (input.name || input.plan || planExpiresAt !== undefined || input.extraStores !== undefined || input.segment !== undefined || input.showInDirectory !== undefined) {
         await tx.tenant.update({
@@ -265,7 +268,6 @@ export class PlatformService {
       if (input.branding) {
         // logo: data URL = troca; null = remove; ausente = mantém.
         const b = input.branding;
-        const logo = b.logo ? parseLogo(b.logo) : null;
         const logoFields =
           b.logo === undefined ? {} : { logoData: logo?.data ?? null, logoMime: logo?.mime ?? null };
         const colors = { primaryColor: b.primaryColor, secondaryColor: b.secondaryColor, cardStyle: b.cardStyle, stampIcon: b.stampIcon };

@@ -20,7 +20,7 @@ import {
   visualAllowance,
   withinLimit,
 } from '../plans/plans';
-import { MAX_STAMP_IMAGE_BYTES, STAMP_ICONS, allowedStampIcons } from '../common/stamps';
+import { MAX_STAMP_IMAGE_BYTES, STAMP_ICONS, STAMP_IMAGE_SIDE, allowedStampIcons } from '../common/stamps';
 import { SEGMENTS, SEGMENT_CODES } from '../common/segments';
 import { emailSchema, hexColorSchema, pageSchema, slugSchema, weekdaysSchema } from '../common/schemas';
 import { addDays, localToUtc, startOfMonthLocal } from '../common/time';
@@ -163,7 +163,7 @@ export class AdminService {
 
   /** Logo enviado como data URL; guardado no banco (MVP). `null` remove. */
   async setLogo(ctx: AdminCtx, image: string | null) {
-    const logo = image ? parseLogo(image) : null;
+    const logo = image ? await parseLogo(image) : null;
     const fields = { logoData: logo?.data ?? null, logoMime: logo?.mime ?? null };
     await this.prisma.tenantBranding.upsert({
       where: { tenantId: ctx.tenantId },
@@ -179,7 +179,7 @@ export class AdminService {
       const plan = await this.plan(ctx.tenantId);
       if (!plan.customStampImage) throw planFeatureError(tr('Imagem própria no selo não está disponível no seu plano.', 'A imagem própria no carimbo não está disponível no seu plano.'));
     }
-    const img = image ? parseLogo(image, MAX_STAMP_IMAGE_BYTES) : null;
+    const img = image ? await parseLogo(image, { maxBytes: MAX_STAMP_IMAGE_BYTES, side: STAMP_IMAGE_SIDE }) : null;
     const fields = { stampImageData: img?.data ?? null, stampImageMime: img?.mime ?? null };
     await this.prisma.tenantBranding.upsert({
       where: { tenantId: ctx.tenantId },

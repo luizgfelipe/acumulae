@@ -1,4 +1,5 @@
 import { CardStyle } from '@prisma/client';
+import sharp, { type Sharp } from 'sharp';
 import { z } from 'zod';
 import { badRequest } from './errors';
 import { tr } from './region';
@@ -48,8 +49,15 @@ export function brandStyle(slug: string, b: BrandingRow | null | undefined, allo
   };
 }
 
-/** Tamanho máximo do logo já decodificado. O navegador reduz para 256 px antes de enviar. */
+/** Tamanho máximo do logo, tanto do arquivo enviado quanto do que fica guardado. */
 export const MAX_LOGO_BYTES = 200 * 1024;
+/** Lado máximo do logo guardado. O navegador já reduz para isso antes de enviar; a API garante. */
+export const LOGO_SIDE = 256;
+/**
+ * Lado máximo aceito na imagem enviada. Um arquivo de poucos KB pode declarar dezenas de milhares de pixels
+ * (bomba de descompressão); acima disso a API recusa sem decodificar.
+ */
+export const MAX_INPUT_SIDE = 4096;
 
 const ALLOWED = ['image/png', 'image/jpeg', 'image/webp'] as const;
 type LogoMime = (typeof ALLOWED)[number];
@@ -75,16 +83,54 @@ function sniff(buf: Buffer): LogoMime | null {
   return null;
 }
 
+const invalid = () => badRequest('INVALID_IMAGE', tr('Envie uma imagem PNG, JPG ou WebP.', 'Carregue uma imagem PNG, JPG ou WebP.'));
+const tooLarge = (message: string) => badRequest('IMAGE_TOO_LARGE', message);
+
+function encode(img: Sharp, mime: LogoMime): Promise<Buffer> {
+  if (mime === 'image/png') return img.png({ compressionLevel: 9 }).toBuffer();
+  if (mime === 'image/jpeg') return img.jpeg({ quality: 90 }).toBuffer();
+  return img.webp({ quality: 90 }).toBuffer();
+}
+
 /**
- * Decodifica um data URL de imagem e confere o conteúdo real (assinatura do arquivo).
- * SVG não é aceito (poderia carregar script servido do mesmo domínio).
+ * Valida e reprocessa a imagem de um data URL. O que fica guardado (e é servido ao público) nunca são os bytes
+ * enviados: a API decodifica, reduz para caber em `side` × `side` px e grava de novo. Isso descarta metadados
+ * (EXIF, GPS), bytes escondidos depois da imagem e dimensões abusivas.
+ * O tipo vem da assinatura do arquivo, não do declarado. SVG não é aceito (poderia carregar script servido do mesmo domínio).
  */
-export function parseLogo(dataUrl: string, maxBytes = MAX_LOGO_BYTES): { data: Uint8Array<ArrayBuffer>; mime: LogoMime } {
-  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
-  const data = Buffer.from(base64, 'base64');
-  if (!data.length) throw badRequest('INVALID_IMAGE', 'Imagem inválida.');
-  if (data.length > maxBytes) throw badRequest('IMAGE_TOO_LARGE', `A imagem deve ter no máximo ${Math.round(maxBytes / 1024)} KB.`);
-  const mime = sniff(data);
-  if (!mime) throw badRequest('INVALID_IMAGE', 'Envie uma imagem PNG, JPG ou WebP.');
-  return { data: new Uint8Array(data), mime };
+export async function parseLogo(
+  dataUrl: string,
+  { maxBytes = MAX_LOGO_BYTES, side = LOGO_SIDE }: { maxBytes?: number; side?: number } = {},
+): Promise<{ data: Uint8Array<ArrayBuffer>; mime: LogoMime }> {
+  const input = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+  if (!input.length) throw invalid();
+  const kb = Math.round(maxBytes / 1024);
+  if (input.length > maxBytes) throw tooLarge(`A imagem deve ter no máximo ${kb} KB.`);
+  const mime = sniff(input);
+  if (!mime) throw invalid();
+
+  // failOn 'error': arquivo truncado ou corrompido é recusado em vez de virar uma imagem pela metade.
+  const open = () => sharp(input, { limitInputPixels: MAX_INPUT_SIDE ** 2, failOn: 'error' });
+  // Só o cabeçalho é lido aqui (sem o limite de pixels, para a recusa sair com a mensagem certa):
+  // as dimensões são conferidas antes de decodificar qualquer pixel.
+  const meta = await sharp(input, { limitInputPixels: false })
+    .metadata()
+    .catch(() => null);
+  if (!meta?.width || !meta.height) throw invalid();
+  if (meta.width > MAX_INPUT_SIDE || meta.height > MAX_INPUT_SIDE) {
+    throw tooLarge(`A imagem deve ter no máximo ${MAX_INPUT_SIDE} × ${MAX_INPUT_SIDE} px.`);
+  }
+
+  // rotate() aplica a orientação do EXIF antes de o metadado ser descartado.
+  const resized = () => open().rotate().resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true });
+  let out: { data: Buffer; mime: LogoMime };
+  try {
+    out = { data: await encode(resized(), mime), mime };
+    // Regravada, ficou acima do limite (PNG de foto, por exemplo): WebP mantém a transparência e ocupa bem menos.
+    if (out.data.length > maxBytes) out = { data: await resized().webp({ quality: 85 }).toBuffer(), mime: 'image/webp' };
+  } catch {
+    throw invalid();
+  }
+  if (out.data.length > maxBytes) throw tooLarge(`A imagem deve ter no máximo ${kb} KB.`);
+  return { data: new Uint8Array(out.data), mime: out.mime };
 }

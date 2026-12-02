@@ -27,8 +27,10 @@ export type StampIcon = (typeof STAMP_ICONS)[number];
 
 export const DEFAULT_STAMP_ICON: StampIcon = 'check';
 
-/** Tamanho máximo da imagem do selo já decodificada. O navegador reduz para 128 px antes de enviar. */
+/** Tamanho máximo da imagem do selo, tanto do arquivo enviado quanto do que fica guardado. */
 export const MAX_STAMP_IMAGE_BYTES = 64 * 1024;
+/** Lado máximo da imagem do selo guardada. O navegador já reduz para isso antes de enviar; a API garante. */
+export const STAMP_IMAGE_SIDE = 128;
 
 export function isStampIcon(v: string): v is StampIcon {
   return (STAMP_ICONS as readonly string[]).includes(v);
