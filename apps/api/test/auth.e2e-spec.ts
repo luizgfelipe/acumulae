@@ -455,11 +455,11 @@ describe('Cada tipo de credencial só abre a própria área', () => {
     await pos.get('/api/me').expect(401);
   });
 
-  it('sessões de cliente ou funcionário não servem na API da plataforma (RN-91)', async () => {
+  it('sessão de cliente, ou de funcionário sem papel de plataforma, não serve na API da plataforma (RN-91)', async () => {
     const t = await createTenant(app);
     const pos = await managerAgent(app, t.managerInviteUrl);
     const c = await customerAgent(app);
-    await pos.get('/api/platform/tenants').expect(401);
+    expect((await pos.get('/api/platform/tenants').expect(403)).body.code).toBe('NOT_PLATFORM_USER');
     await c.agent.get('/api/platform/tenants').expect(401);
   });
 });

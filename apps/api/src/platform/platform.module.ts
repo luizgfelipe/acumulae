@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { CepService } from '../cep/cep.service';
+import { CepModule } from '../cep/cep.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PlatformAuditInterceptor } from './platform-audit.interceptor';
 import { PlatformController } from './platform.controller';
@@ -8,8 +8,8 @@ import { PlatformService } from './platform.service';
 import { PlatformUsersService } from './platform-users.service';
 
 @Module({
-  imports: [NotificationsModule],
+  imports: [NotificationsModule, CepModule],
   controllers: [PlatformController],
-  providers: [PlatformService, PlatformUsersService, PlatformGuard, PlatformAuditInterceptor, CepService],
+  providers: [PlatformService, PlatformUsersService, PlatformGuard, PlatformAuditInterceptor],
 })
 export class PlatformModule {}
