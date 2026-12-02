@@ -17,7 +17,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import { PushService } from '../notifications/push.service';
 import { PlatformAuditInterceptor } from './platform-audit.interceptor';
-import { PlatformKeyGuard } from './platform-key.guard';
+import { PlatformGuard, PlatformRoles } from './platform.guard';
 import {
   PlatformService,
   createTenantSchema,
@@ -28,9 +28,13 @@ import {
   updateTenantSchema,
 } from './platform.service';
 
-/** API administrativa da plataforma (seção 5.10). Autenticada por X-Platform-Key. */
+/**
+ * API administrativa da plataforma (seção 5.10). Autenticada pela chave (X-Platform-Key) ou pela sessão de
+ * um usuário com papel de plataforma. ADMIN e DEVELOPER gerenciam estabelecimentos e planos; as rotas
+ * técnicas (marcadas com @PlatformRoles('DEVELOPER')) são só do DEVELOPER.
+ */
 @Controller('api/platform')
-@UseGuards(PlatformKeyGuard)
+@UseGuards(PlatformGuard)
 @UseInterceptors(PlatformAuditInterceptor)
 export class PlatformController {
   constructor(
@@ -95,12 +99,14 @@ export class PlatformController {
 
   /** Fila de envio das notificações no celular: quanto está esperando e o resultado das últimas 24 h. */
   @Get('push')
+  @PlatformRoles('DEVELOPER')
   pushStats() {
     return this.push.stats();
   }
 
   /** RN-72: confere os saldos em cache com a soma do ledger. `?fix=true` corrige divergências. */
   @Post('reconcile')
+  @PlatformRoles('DEVELOPER')
   @HttpCode(200)
   reconcile(@Query('tenantId') tenantId?: string, @Query('fix') fix?: string) {
     return this.loyalty.reconcile({ tenantId: tenantId || undefined, fix: fix === 'true' });

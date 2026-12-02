@@ -135,7 +135,8 @@ export class StaffAuthService {
     const current = workplaces.find((w) => w.tenantId === s.tenantId) ?? null;
     const store = current?.stores.find((st) => st.id === s.storeId) ?? null;
     return {
-      user: { id: u.id, name: u.name, email: u.email },
+      /** platformRole: ADMIN ou DEVELOPER para quem entra na área da plataforma; null para os demais. */
+      user: { id: u.id, name: u.name, email: u.email, platformRole: u.platformRole },
       workplaces,
       context: current
         ? {

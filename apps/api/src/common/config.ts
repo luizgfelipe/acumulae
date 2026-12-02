@@ -40,6 +40,10 @@ export const config = {
       .map((s) => s.trim())
       .filter(Boolean);
   },
+  /** Por quantas horas depois do login a sessão vale na área da plataforma; passado isso, pede login de novo. */
+  get platformSessionHours() {
+    return intEnv('PLATFORM_SESSION_HOURS', 12, 1, 720);
+  },
   get cookieSecure() {
     return process.env.COOKIE_SECURE === 'true';
   },

@@ -34,6 +34,13 @@ enum StaffRole {
   ATTENDANT
 }
 
+/// Papel na área da plataforma (/plataforma). ADMIN gerencia estabelecimentos e planos;
+/// DEVELOPER faz o mesmo e ainda vê as telas técnicas e os usuários da plataforma.
+enum PlatformRole {
+  ADMIN
+  DEVELOPER
+}
+
 enum SupportChannel {
   EMAIL
   WHATSAPP
@@ -154,10 +161,13 @@ model StaffUser {
   email        String      @unique
   passwordHash String?     @map("password_hash")
   status       StaffStatus @default(ACTIVE)
+  /// Acesso à área da plataforma. null = funcionário comum (só os estabelecimentos dele).
+  platformRole PlatformRole? @map("platform_role")
   createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships    StaffMembership[]
+  platformAudit  PlatformAuditLog[]
   sessions       StaffSession[]
   resetTokens    StaffPasswordResetToken[]
   ledgerEntries  LedgerEntry[]
@@ -297,8 +307,13 @@ model PlatformAuditLog {
   payloadSummary Json?    @map("payload_summary")
   statusCode     Int?     @map("status_code")
   sourceIp       String?  @map("source_ip")
+  /// Quem fez a chamada pela área da plataforma. null = chamada com a chave (X-Platform-Key).
+  staffUserId    String?  @map("staff_user_id") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  staffUser StaffUser? @relation(fields: [staffUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
   @@map("platform_audit_log")
 }
 
