@@ -3,6 +3,8 @@ import { Response } from 'express';
 import { z } from 'zod';
 import { CurrentStaff, Staff, TenantStaff } from '../auth/staff-auth.guard';
 import { ZodPipe } from '../common/zod.pipe';
+import { LIMITS } from '../rate-limit/limits';
+import { RateLimit } from '../rate-limit/rate-limit.decorator';
 import { CepService } from '../cep/cep.service';
 import {
   AdminCtx,
@@ -97,6 +99,7 @@ export class AdminController {
   }
 
   @Put('branding/logo')
+  @RateLimit(LIMITS.brandingImage)
   setLogo(@CurrentStaff() s: TenantStaff, @Body(new ZodPipe(logoUploadSchema)) b: z.infer<typeof logoUploadSchema>) {
     return this.admin.setLogo(ctxOf(s), b.image);
   }
@@ -107,6 +110,7 @@ export class AdminController {
   }
 
   @Put('branding/stamp-image')
+  @RateLimit(LIMITS.brandingImage)
   setStampImage(@CurrentStaff() s: TenantStaff, @Body(new ZodPipe(stampImageUploadSchema)) b: z.infer<typeof stampImageUploadSchema>) {
     return this.admin.setStampImage(ctxOf(s), b.image);
   }

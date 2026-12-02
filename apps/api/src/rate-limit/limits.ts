@@ -4,8 +4,8 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 /**
- * Limites por IP das rotas públicas além do login (os do login e do "esqueci minha senha" ficam no
- * LoginRateLimiter). Folgados de propósito: vários clientes podem dividir o IP do Wi-Fi do estabelecimento.
+ * Limites das rotas além do login (os do login e do "esqueci minha senha" ficam no LoginRateLimiter).
+ * Os das rotas públicas são por IP e folgados de propósito: vários clientes podem dividir o IP do Wi-Fi do estabelecimento.
  */
 export const LIMITS = {
   /** Cadastro: 130 por IP em 1 h (criação de contas em massa). Cabe o lançamento de um estabelecimento, com todos no mesmo Wi-Fi. */
@@ -24,4 +24,9 @@ export const LIMITS = {
     rule: { name: 'token:fail', windowMs: 15 * MIN, max: 20, blockMs: 15 * MIN, maxBlockMs: 24 * HOUR },
     countOn: 'failure',
   },
+  /**
+   * Envio de logo e de imagem do selo: 20 por estabelecimento em 1 h, somando os dois. Cada envio reprocessa a imagem
+   * e regrava até 200 KB no banco; o limite impede que uma sessão (mal-intencionada ou roubada) faça isso em laço.
+   */
+  brandingImage: { rule: { name: 'branding:image', windowMs: HOUR, max: 20, blockMs: HOUR }, countOn: 'all', by: 'tenant' },
 } satisfies Record<string, RouteLimit>;

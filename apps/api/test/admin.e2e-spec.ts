@@ -3,6 +3,7 @@
  */
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { LoginRateLimiter } from '../src/auth/rate-limiter.service';
 import { CepService } from '../src/cep/cep.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import {
@@ -377,6 +378,26 @@ describe('Ícone e imagem do selo por plano', () => {
     const removed = await pos.delete('/api/admin/branding/stamp-image').expect(200);
     expect(removed.body.branding).toMatchObject({ stampImageUrl: null, stampIcon: 'pizza' });
     await http().get(`/api/public/tenants/${t.slug}/stamp`).expect(404);
+  });
+
+  it('limita os envios de imagem por estabelecimento (logo e selo somados)', async () => {
+    const { pos } = await setup({ plan: 'PROFISSIONAL' });
+    const other = await setup();
+    try {
+      for (let i = 0; i < 10; i++) {
+        await pos.put('/api/admin/branding/logo').send({ image: PNG }).expect(200);
+        await pos.put('/api/admin/branding/stamp-image').send({ image: PNG }).expect(200);
+      }
+      const blocked = await pos.put('/api/admin/branding/logo').send({ image: PNG }).expect(429);
+      expect(blocked.body.code).toBe('TOO_MANY_ATTEMPTS');
+      await pos.put('/api/admin/branding/stamp-image').send({ image: PNG }).expect(429);
+      // Remover e o resto do painel continuam liberados; outro estabelecimento, no mesmo IP, também.
+      await pos.delete('/api/admin/branding/logo').expect(200);
+      await pos.put('/api/admin/branding').send({ primaryColor: '#112233' }).expect(200);
+      await other.pos.put('/api/admin/branding/logo').send({ image: PNG }).expect(200);
+    } finally {
+      app.get(LoginRateLimiter).reset();
+    }
   });
 
   it('fora do plano vigente o visual cai no padrão, mas fica guardado e volta no upgrade', async () => {
