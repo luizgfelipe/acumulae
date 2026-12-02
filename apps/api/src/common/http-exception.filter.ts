@@ -39,6 +39,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return res.status(409).json({ statusCode: 409, code: 'CONFLICT', message: tr('Registro duplicado.', 'Registo duplicado.') });
     }
 
+    // Erros da leitura do corpo (body-parser): grande demais ou JSON malformado. São culpa de quem chamou, não 500.
+    const status = (exception as { expose?: boolean; status?: number } | null)?.expose ? (exception as { status?: number }).status : undefined;
+    if (status === 413) {
+      return res.status(413).json({ statusCode: 413, code: 'PAYLOAD_TOO_LARGE', message: tr('Requisição grande demais.', 'Pedido demasiado grande.') });
+    }
+    if (status && status >= 400 && status < 500) {
+      return res.status(status).json({ statusCode: status, code: 'BAD_REQUEST', message: tr('Requisição inválida.', 'Pedido inválido.') });
+    }
+
     this.logger.error(exception instanceof Error ? exception.stack : String(exception));
     return res.status(500).json({ statusCode: 500, code: 'INTERNAL_ERROR', message: 'Erro interno.' });
   }

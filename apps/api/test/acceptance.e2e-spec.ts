@@ -452,6 +452,29 @@ describe('Entrada pelo QR do balcão e LGPD', () => {
   });
 });
 
+describe('Tamanho do corpo das requisições', () => {
+  const body = (kb: number) => ({ identifier: 'maria@example.com', password: 'x'.repeat(kb * 1024) });
+
+  it('rotas comuns recusam corpo acima de 100 KB, antes de qualquer processamento', async () => {
+    await http().post('/api/auth/login').send(body(150)).expect(413);
+    await http().post('/api/auth/register').send(body(150)).expect(413);
+    await http().put('/api/admin/branding').send(body(150)).expect(413);
+  });
+
+  it('rotas de imagem aceitam até 512 KB', async () => {
+    // 401 e não 413: o corpo passou pelo limite e parou na autenticação.
+    await http().put('/api/admin/branding/logo').send(body(300)).expect(401);
+    await http().put('/api/admin/branding/stamp-image').send(body(300)).expect(401);
+    await http().post('/api/platform/tenants').send(body(300)).expect(401);
+    const r = await http().put('/api/admin/branding/logo').send(body(600)).expect(413);
+    expect(r.body.code).toBe('PAYLOAD_TOO_LARGE');
+  });
+
+  it('JSON malformado é 400, não erro interno', async () => {
+    await http().post('/api/auth/login').set('Content-Type', 'application/json').send('{"identifier":').expect(400);
+  });
+});
+
 describe('Perfil e logo do estabelecimento', () => {
   const PNG_1PX =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
