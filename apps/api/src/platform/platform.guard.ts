@@ -42,7 +42,7 @@ export const CurrentPlatform = createParamDecorator((_: unknown, ctx: ExecutionC
  * RN-91: /api/platform/** aceita a chave da plataforma no header X-Platform-Key (comparada em tempo
  * constante, com a lista de IPs quando configurada) ou a sessão de um funcionário com papel de
  * plataforma. A sessão precisa ser recente: passado o prazo, pede login de novo, mesmo que o painel
- * do estabelecimento continue aberto. Tentativas recusadas vão para o log de auditoria (RN-96).
+ * do estabelecimento continue aberto. Chave errada e sessão sem permissão vão para o log de auditoria (RN-96).
  */
 @Injectable()
 export class PlatformGuard implements CanActivate {
@@ -56,7 +56,8 @@ export class PlatformGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<Request>();
     const roles = this.reflector.getAllAndOverride<PlatformRole[] | undefined>(PLATFORM_ROLES, [ctx.getHandler(), ctx.getClass()]);
 
-    const result = req.header('x-platform-key') !== undefined ? this.byKey(req) : await this.bySession(req);
+    const usedKey = req.header('x-platform-key') !== undefined;
+    const result = usedKey ? this.byKey(req) : await this.bySession(req);
     let error = result instanceof AppError ? result : null;
     const principal = result instanceof AppError ? null : result;
     if (principal && roles?.length && !roles.includes(principal.role)) {
@@ -65,20 +66,26 @@ export class PlatformGuard implements CanActivate {
 
     if (error || !principal) {
       error ??= unauthorized();
-      await this.prisma.platformAuditLog
-        .create({
-          data: {
-            action: `${req.method} ${req.path} [recusado]`,
-            statusCode: error.getStatus(),
-            sourceIp: clientIp(req),
-            ...(principal?.userId ? { staffUserId: principal.userId } : {}),
-          },
-        })
-        .catch(() => undefined);
+      // Sem chave e sem sessão válida (visitante, ou token que venceu e o navegador renova em seguida)
+      // não é tentativa de uso: fora do log. Chave errada e sessão sem permissão ficam registradas.
+      if (usedKey || error.getStatus() === 403) await this.refused(req, error, principal);
       throw error;
     }
     req.platform = principal;
     return true;
+  }
+
+  private async refused(req: Request, error: AppError, principal: PlatformPrincipal | null) {
+    await this.prisma.platformAuditLog
+      .create({
+        data: {
+          action: `${req.method} ${req.path} [recusado]`,
+          statusCode: error.getStatus(),
+          sourceIp: clientIp(req),
+          ...(principal?.userId ? { staffUserId: principal.userId } : {}),
+        },
+      })
+      .catch(() => undefined);
   }
 
   private byKey(req: Request): PlatformPrincipal | AppError {

@@ -137,8 +137,15 @@ describe('PlatformGuard (RN-91)', () => {
       });
     });
 
-    it('funcionário sem papel de plataforma recebe 403', async () => {
+    it('funcionário sem papel de plataforma recebe 403, e a tentativa fica no log', async () => {
       expect(await codeOf(guard.canActivate(session(null).context))).toBe('NOT_PLATFORM_USER');
+      expect(audit).toHaveBeenCalledTimes(1);
+    });
+
+    it('visitante sem sessão, ou com a sessão vencida, recebe 401 sem encher o log', async () => {
+      expect(await statusOf(guard.canActivate(ctx({}).context))).toBe(401);
+      expect(await codeOf(guard.canActivate(session('ADMIN', 13).context))).toBe('PLATFORM_REAUTH');
+      expect(audit).not.toHaveBeenCalled();
     });
 
     it('sessão antiga pede login de novo; o prazo vem de PLATFORM_SESSION_HOURS', async () => {
