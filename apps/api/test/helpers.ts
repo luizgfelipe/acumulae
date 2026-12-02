@@ -160,5 +160,24 @@ export function cookieFrom(res: { headers: Record<string, unknown> }, name: stri
   return hit ? decodeURIComponent(hit.split(';')[0].slice(name.length + 1)) : undefined;
 }
 
+/**
+ * Usuário da área da plataforma: criado com a chave, define a senha pelo link e entra.
+ * Sem vínculo com estabelecimento (é o caso de quem só administra a plataforma).
+ */
+export async function platformAgent(app: INestApplication, role: 'ADMIN' | 'DEVELOPER' = 'DEVELOPER') {
+  const email = `plataforma-${uniq()}@example.com`;
+  const password = 'Plataforma#2026';
+  const created = await request(app.getHttpServer())
+    .post('/api/platform/users')
+    .set('X-Platform-Key', PLATFORM_KEY)
+    .send({ name: 'Pessoa da Plataforma', email, role })
+    .expect(201);
+  const token = new URL(created.body.setPasswordUrl).searchParams.get('token');
+  await request(app.getHttpServer()).post('/api/staff/auth/password/reset').send({ token, password }).expect(200);
+  const agent = request.agent(app.getHttpServer());
+  await agent.post('/api/staff/auth/login').send({ email, password }).expect(200);
+  return { agent, id: created.body.id as string, email, password };
+}
+
 export const http = (app: INestApplication) => request(app.getHttpServer());
 export { uniq };

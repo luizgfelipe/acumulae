@@ -13,11 +13,14 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { CepService } from '../cep/cep.service';
+import { SEGMENTS } from '../common/segments';
 import { ZodPipe } from '../common/zod.pipe';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import { PushService } from '../notifications/push.service';
 import { PlatformAuditInterceptor } from './platform-audit.interceptor';
-import { PlatformGuard, PlatformRoles } from './platform.guard';
+import { CurrentPlatform, PlatformGuard, PlatformPrincipal, PlatformRoles } from './platform.guard';
+import { PlatformUsersService, auditQuerySchema, platformUserRoleSchema, platformUserSchema } from './platform-users.service';
 import {
   PlatformService,
   createTenantSchema,
@@ -41,7 +44,27 @@ export class PlatformController {
     private readonly platform: PlatformService,
     private readonly loyalty: LoyaltyService,
     private readonly push: PushService,
+    private readonly users: PlatformUsersService,
+    private readonly cep: CepService,
   ) {}
+
+  /** Quem está chamando e com qual papel: a área da plataforma usa para montar o menu. */
+  @Get('me')
+  me(@CurrentPlatform() who: PlatformPrincipal) {
+    return who;
+  }
+
+  /** Segmentos aceitos no cadastro do estabelecimento. */
+  @Get('segments')
+  segments() {
+    return SEGMENTS.map((s) => ({ code: s.code, label: s.label, group: s.group }));
+  }
+
+  /** Endereço pelo CEP, para preencher o cadastro da unidade. */
+  @Get('cep/:cep')
+  lookupCep(@Param('cep') cep: string) {
+    return this.cep.lookup(cep);
+  }
 
   @Post('tenants')
   create(@Body(new ZodPipe(createTenantSchema)) body: z.infer<typeof createTenantSchema>) {
@@ -110,6 +133,38 @@ export class PlatformController {
   @HttpCode(200)
   reconcile(@Query('tenantId') tenantId?: string, @Query('fix') fix?: string) {
     return this.loyalty.reconcile({ tenantId: tenantId || undefined, fix: fix === 'true' });
+  }
+
+  // ───────────── Telas técnicas (só DEVELOPER) ─────────────
+
+  /** Log de auditoria da plataforma (RN-96), do mais recente para o mais antigo. */
+  @Get('audit')
+  @PlatformRoles('DEVELOPER')
+  audit(@Query(new ZodPipe(auditQuerySchema)) query: z.infer<typeof auditQuerySchema>) {
+    return this.users.audit(query);
+  }
+
+  @Get('users')
+  @PlatformRoles('DEVELOPER')
+  listUsers() {
+    return this.users.list();
+  }
+
+  /** Dá acesso à área da plataforma a um e-mail. Com a chave, é assim que nasce o primeiro DEVELOPER. */
+  @Post('users')
+  @PlatformRoles('DEVELOPER')
+  grantUser(@Body(new ZodPipe(platformUserSchema)) body: z.infer<typeof platformUserSchema>) {
+    return this.users.grant(body);
+  }
+
+  @Patch('users/:id')
+  @PlatformRoles('DEVELOPER')
+  setUserRole(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(platformUserRoleSchema)) body: z.infer<typeof platformUserRoleSchema>,
+    @CurrentPlatform() who: PlatformPrincipal,
+  ) {
+    return this.users.setRole(id, body.role, who);
   }
 
   @Post('tenants/:id/invites')
