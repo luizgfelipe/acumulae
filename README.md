@@ -10,7 +10,7 @@ Plataforma SaaS de fidelidade para food service: o cartão fidelidade de papel v
 
 ```
 apps/api    API — NestJS 11 + Prisma 6 + PostgreSQL 16
-apps/web    App web — Next.js 15 (PWA do cliente, /caixa e /painel)
+apps/web    App web — Next.js 15 (PWA do cliente, /caixa, /painel e /plataforma)
 scripts/    create-tenant.sh (cadastro de estabelecimento) e banco de teste
 docs/       Deploy e decisões
 docker-compose.yml       desenvolvimento local
@@ -31,6 +31,7 @@ docker compose up --build
 | App (cliente) | http://localhost:3000 |
 | Caixa | http://localhost:3000/caixa |
 | Painel do gestor | http://localhost:3000/painel |
+| Área da plataforma (equipe do Acumulaê) | http://localhost:3000/plataforma |
 | API (health) | http://localhost:3000/api/health |
 | E-mails de teste (Mailpit) | http://localhost:8025 |
 
@@ -40,6 +41,16 @@ docker compose up --build
 ACUMULAE_URL=http://localhost:3000 PLATFORM_API_KEY=troque-esta-chave-da-plataforma \
   ./scripts/create-tenant.sh scripts/examples/tenant-sushi-x.json
 ```
+
+Para cadastrar pela tela, crie o primeiro usuário da área da plataforma com a mesma chave e defina a senha pelo link que volta na resposta (`setPasswordUrl`, também enviado ao Mailpit):
+
+```bash
+curl -X POST http://localhost:3000/api/platform/users \
+  -H 'Content-Type: application/json' -H 'X-Platform-Key: troque-esta-chave-da-plataforma' \
+  -d '{"name": "Seu Nome", "email": "voce@example.com", "role": "DEVELOPER"}'
+```
+
+Depois entre em `/plataforma`. Os próximos usuários (perfil `ADMIN` ou `DEVELOPER`) são criados lá, em **Usuários da plataforma**.
 
 Abra o `managerInviteUrl` da resposta (o convite também chega no Mailpit), defina a senha do gestor e crie o programa de fidelidade em **Painel → Programas** (por selo ou por valor gasto). A partir daí o caixa já funciona. O cliente entra pelo `storeSignupQrUrl` (`/e/sushi-x`) ou se cadastra na hora, pelo QR temporário gerado no caixa.
 
@@ -84,6 +95,7 @@ Os unitários ficam ao lado do código (`src/**/*.spec.ts`). Os de integração 
 | `checkout.e2e-spec.ts` | QR temporário (5.5) |
 | `admin.e2e-spec.ts` | Painel do gestor: indicadores, clientes, ledger, funcionários, unidades |
 | `platform.e2e-spec.ts` | API da plataforma: cadastro, planos, suspensão, auditoria (5.10) |
+| `platform-users.e2e-spec.ts` | Área da plataforma: papéis ADMIN e DEVELOPER, usuários, sessão recente e auditoria com autor |
 | `customer.e2e-spec.ts` | Área do cliente, consentimento e exclusão de conta (7.1, 10, 6.8) |
 | `notifications.e2e-spec.ts` | Notificações do cliente e avisos do estabelecimento |
 | `push.e2e-spec.ts` | Notificações no celular (Web Push): ativar, enviar, remover aparelho, fila de envio (prioridade, prazo, nova tentativa) |

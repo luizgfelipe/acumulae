@@ -73,7 +73,19 @@ A resposta traz:
 - `managerInviteUrl`: envie ao gestor (o link também vai por e-mail). Vale 72 h e só pode ser usado uma vez.
 - `storeSignupQrUrl`: o link do QR do balcão. O gestor também imprime o QR em **Painel → Perfil**.
 
-Outras operações da API da plataforma (todas com o header `X-Platform-Key`):
+### Área da plataforma (painel visual)
+
+Estabelecimentos, planos e as telas técnicas também ficam em `https://acumulae.com.br/plataforma`, para quem tem papel de plataforma (`ADMIN` ou `DEVELOPER`). O primeiro usuário é criado com a chave:
+
+```bash
+curl -X POST https://acumulae.com.br/api/platform/users \
+  -H 'Content-Type: application/json' -H 'X-Platform-Key: <chave>' \
+  -d '{"name": "Seu Nome", "email": "voce@exemplo.com", "role": "DEVELOPER"}'
+```
+
+A resposta traz `setPasswordUrl` (vale 72 h, uso único; também vai por e-mail). Defina a senha por ele e entre em `/plataforma`. Os demais usuários são criados na própria área, em **Usuários da plataforma**. Se todos os desenvolvedores perderem o acesso, a mesma chamada cria outro.
+
+Outras operações da API da plataforma (com o header `X-Platform-Key`, ou pela sessão de um usuário da plataforma):
 
 | Ação | Chamada |
 |---|---|
@@ -83,6 +95,8 @@ Outras operações da API da plataforma (todas com o header `X-Platform-Key`):
 | Novo convite de gestor | `POST /api/platform/tenants/{id}/invites` `{"email": "...", "role": "MANAGER"}` |
 | Reconciliar saldos com o ledger | `POST /api/platform/reconcile` (acrescente `?fix=true` para corrigir) |
 | Fila de envio do push | `GET /api/platform/push` (envios esperando, idade do mais antigo, resultado das últimas 24 h) |
+| Usuários da plataforma | `GET /api/platform/users` · `POST /api/platform/users` · `PATCH /api/platform/users/{id}` `{"role": "ADMIN"}` (`null` tira o acesso) |
+| Log de auditoria | `GET /api/platform/audit?page=1&pageSize=50` (`failed=true` só as recusadas; `targetId=<uuid>` de um estabelecimento) |
 
 ## 5. Login com Google (opcional)
 

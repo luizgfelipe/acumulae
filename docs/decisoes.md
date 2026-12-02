@@ -205,6 +205,18 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
 - A lista de clientes e os relatórios do painel continuam mostrando o telefone completo só de quem aceitou promoções.
 - **Pendente:** revisar o texto dos Termos e da Política com assessoria jurídica (LGPD) antes do lançamento.
 
+## Área da plataforma (01/12/2026)
+
+- **Papel no usuário, não um "estabelecimento administrativo".** O estabelecimento é a fronteira de isolamento dos dados; um falso apareceria em listagens, no guia e nas contagens de plano, e o poder de administrar viraria "ser gestor do estabelecimento X". O papel fica em `staff_users.platform_role` (`ADMIN` ou `DEVELOPER`), com o mesmo login, sessão e recuperação de senha do painel.
+- **`DEVELOPER` é o `ADMIN` mais as telas técnicas.** O `ADMIN` gerencia estabelecimentos e planos. O `DEVELOPER` faz o mesmo e ainda vê a fila de notificações, a reconciliação, a auditoria e os usuários da plataforma. Só o `DEVELOPER` dá ou tira acesso: assim um `ADMIN` não consegue se promover.
+- **A chave continua sendo a credencial raiz.** `X-Platform-Key` vale como `DEVELOPER` e segue servindo aos scripts. O primeiro usuário nasce com ela (`POST /api/platform/users`), não por uma tela, e ela recupera o acesso se todos os desenvolvedores o perderem. `PLATFORM_ALLOWED_IPS` restringe só a chave: a sessão tem que funcionar de qualquer rede.
+- **Login recente para a área.** A sessão do painel dura 180 dias; para a plataforma ela só vale por `PLATFORM_SESSION_HOURS` (12 h) depois do login. Passado isso, a API responde 401 `PLATFORM_REAUTH` e a tela pede a senha de novo, sem derrubar o painel do estabelecimento.
+- **Conta nova define a senha por link** (72 h, uso único), enviado por e-mail e devolvido na resposta. Quem já tem conta no painel ganha o papel e mantém a senha; nesse caso nenhum e-mail é enviado.
+- **Ninguém altera o próprio papel**, para não ficar sem `DEVELOPER` por engano.
+- **Auditoria:** pela sessão, só o que altera algo é registrado (as consultas das telas encheriam o log); com a chave, tudo, como antes. O autor fica em `platform_audit_log.staff_user_id` (vazio = chave).
+- **Pendente:** verificação em duas etapas para quem tem papel de plataforma, e uma regra de senha mais forte que a do painel (hoje vale a mesma, mínimo de 6 caracteres).
+- **Pendente:** excluir estabelecimento. Hoje só dá para suspender.
+
 ## Limites contra força bruta (25/11/2026)
 
 - **Em memória** (`RateLimitStore`, em `apps/api/src/rate-limit/`), como o limite de login que já existia: vale para uma instância da API. Reiniciar a API zera os contadores e a lista de IPs onde cada conta já entrou. Com mais de uma instância, mover para o Redis.

@@ -215,15 +215,17 @@ Uma plataforma SaaS multi-tenant em que:
 ### 5.10 Cadastro de estabelecimentos (admin da plataforma)
 
 - **RN-90 [DECIDIDO]** No MVP, estabelecimentos são cadastrados **somente pelo admin da plataforma**, via script que chama a API administrativa por HTTP.
-- **RN-91 [RECOMENDADO]** A API administrativa fica sob o prefixo `/api/platform/**` e é autenticada por uma **chave de API da plataforma** enviada no header `X-Platform-Key`.
-  - A chave vem de variável de ambiente (nunca no código nem no repositório) e é comparada em tempo constante.
-  - Esses endpoints não aceitam sessão de cliente nem de funcionário.
-  - Opcional: restringir por IP de origem e aplicar rate limit.
+- **RN-91 [RECOMENDADO]** A API administrativa fica sob o prefixo `/api/platform/**` e é autenticada por uma **chave de API da plataforma** enviada no header `X-Platform-Key`, ou pela **sessão de um usuário com papel de plataforma** (área `/plataforma`).
+  - A chave vem de variável de ambiente (nunca no código nem no repositório) e é comparada em tempo constante. Vale como `DEVELOPER` e é com ela que se cria o primeiro usuário.
+  - Esses endpoints não aceitam sessão de cliente, nem de funcionário sem papel de plataforma (403).
+  - Papéis: `ADMIN` gerencia estabelecimentos e planos; `DEVELOPER` faz o mesmo e ainda acessa as rotas técnicas (fila de push, reconciliação, auditoria e usuários da plataforma).
+  - Pela sessão, o login precisa ser recente (12 h por padrão, `PLATFORM_SESSION_HOURS`); passado o prazo, a área pede login de novo.
+  - Opcional: restringir a chave por IP de origem e aplicar rate limit.
 - **RN-92 [DECIDIDO]** Uma única chamada cria, numa transação: o **tenant**, a **primeira unidade** e o **primeiro gestor**. O **programa de fidelidade não é criado pela plataforma**: o gestor cria no painel depois do cadastro (por selo ou por valor gasto). Enviar `program` no corpo é recusado (400). Até existir um programa ativo, o caixa não lança e a página do estabelecimento não aceita participação.
 - **RN-93 [RECOMENDADO]** O gestor **não recebe senha definida pelo script**. A API gera um **link de convite** de uso único, válido por 72 horas, que é devolvido na resposta e pode ser enviado por e-mail. Pelo link, o gestor define a própria senha.
 - **RN-94 [RECOMENDADO]** A chamada é **idempotente pelo `slug`**: reenviar o mesmo cadastro não duplica o tenant e devolve `409 Conflict` com o ID existente.
 - **RN-95 [RECOMENDADO]** O admin também pode, via API: adicionar unidades, reenviar o convite do gestor, alterar o plano e **suspender/reativar** um tenant. Tenant suspenso: o caixa e o painel ficam bloqueados, e os clientes continuam vendo o progresso no app, mas não acumulam nem resgatam.
-- **RN-96 [RECOMENDADO]** Toda chamada da API administrativa é registrada num log de auditoria (`platform_audit_log`).
+- **RN-96 [RECOMENDADO]** As chamadas da API administrativa são registradas num log de auditoria (`platform_audit_log`), com o autor quando vêm da área da plataforma. Com a chave, toda chamada é registrada; pela sessão, só o que altera algo. Chave errada e sessão sem permissão também ficam no log.
 - **RN-97 [DECIDIDO]** Depois da validação com os pilotos, o cadastro de empresas é aberto em modo self-service, mediante pagamento, com integração a um gateway (Fase 3). A API administrativa continua existindo para suporte e para cadastros manuais.
 
 Exemplo de chamada:
