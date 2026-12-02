@@ -102,7 +102,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
                   ×
                 </button>
               </div>
-              <SideMenu pathname={pathname} hasManyWorkplaces={me.workplaces.length > 1} userName={me.user.name} features={plan.data?.features} />
+              <SideMenu pathname={pathname} hasManyWorkplaces={me.workplaces.length > 1} userName={me.user.name} features={plan.data?.features} platform={!!me.user.platformRole} />
             </div>
           </div>
         )}
@@ -110,7 +110,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
         {/* Desktop: barra lateral */}
         <aside className="no-print hidden md:sticky md:top-0 md:flex md:h-dvh md:w-60 md:shrink-0 md:flex-col md:border-r md:border-stone-200 md:bg-white">
           <div className="px-4 py-4">{brand}</div>
-          <SideMenu pathname={pathname} hasManyWorkplaces={me.workplaces.length > 1} userName={me.user.name} features={plan.data?.features} />
+          <SideMenu pathname={pathname} hasManyWorkplaces={me.workplaces.length > 1} userName={me.user.name} features={plan.data?.features} platform={!!me.user.platformRole} />
         </aside>
 
         <main className="min-w-0 flex-1 p-4 md:p-8">
@@ -150,7 +150,10 @@ function SideMenu({
   hasManyWorkplaces,
   userName,
   features,
+  platform,
 }: {
+  /** O usuário também é da equipe do Acumulaê: mostra o atalho para a área da plataforma. */
+  platform: boolean;
   pathname: string;
   hasManyWorkplaces: boolean;
   userName: string;
@@ -207,6 +210,11 @@ function SideMenu({
         <Link href="/caixa" className="block rounded-lg px-3 py-2.5 font-semibold text-accent-600 hover:bg-accent-100 transition-colors">
           Abrir o caixa →
         </Link>
+        {platform && (
+          <Link href="/plataforma" className="block rounded-lg px-3 py-2.5 text-stone-600 hover:bg-stone-100 transition-colors">
+            Área da plataforma
+          </Link>
+        )}
         <a
           href={mailtoContact('Suporte do painel')}
           className="block rounded-lg px-3 py-2.5 text-stone-600 hover:bg-stone-100 transition-colors"

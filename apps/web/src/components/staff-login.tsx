@@ -8,8 +8,10 @@ import { errorMessage, staffApi } from '@/lib/api';
 import { tr } from '@/lib/region';
 import { StaffArea, StaffMe } from '@/lib/staff';
 
-/** Login de atendentes e gestores (compartilhado por /caixa/entrar e /painel/entrar). */
-export function StaffLogin({ area }: { area: StaffArea }) {
+const TITLES = { caixa: 'Caixa', painel: 'Painel do estabelecimento', plataforma: 'Área da plataforma' };
+
+/** Login de atendentes, gestores e equipe da plataforma (/caixa/entrar, /painel/entrar e /plataforma/entrar). */
+export function StaffLogin({ area }: { area: StaffArea | 'plataforma' }) {
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get('next')?.startsWith(`/${area}`) ? params.get('next')! : `/${area}`;
@@ -24,6 +26,14 @@ export function StaffLogin({ area }: { area: StaffArea }) {
     setError(null);
     try {
       const me = await staffApi<StaffMe>('/api/staff/auth/login', { method: 'POST', body: { email, password } });
+      if (area === 'plataforma') {
+        if (me.user.platformRole) return router.replace(next);
+        setError('Seu acesso não inclui a área da plataforma.');
+        setLoading(false);
+        return;
+      }
+      // Quem só administra a plataforma entra por qualquer tela de login e cai na área dela.
+      if (!me.workplaces.length && me.user.platformRole) return router.replace('/plataforma');
       if (!me.workplaces.length) {
         setError(tr('Seu acesso não está ativo em nenhum estabelecimento.', 'O seu acesso não está ativo em nenhum estabelecimento.'));
         setLoading(false);
@@ -41,9 +51,11 @@ export function StaffLogin({ area }: { area: StaffArea }) {
     <div className="flex min-h-dvh items-center justify-center bg-stone-100 px-5">
       <div className="w-full max-w-sm rounded-3xl bg-white p-7 shadow-sm">
         <Logo />
-        <h1 className="mt-6 text-xl font-bold">{area === 'caixa' ? 'Caixa' : 'Painel do estabelecimento'}</h1>
+        <h1 className="mt-6 text-xl font-bold">{TITLES[area]}</h1>
         <p className="mb-6 text-sm text-stone-600">
-          {tr('Entre com o e-mail e a senha do seu convite.', 'Entre com o e-mail e a palavra-passe do seu convite.')}
+          {area === 'plataforma'
+            ? tr('Acesso da equipe do Acumulaê. Entre com seu e-mail e senha.', 'Acesso da equipa do Acumulaê. Entre com o seu e-mail e palavra-passe.')
+            : tr('Entre com o e-mail e a senha do seu convite.', 'Entre com o e-mail e a palavra-passe do seu convite.')}
         </p>
         <form onSubmit={submit} className="space-y-4">
           <Field label="E-mail">
@@ -61,8 +73,8 @@ export function StaffLogin({ area }: { area: StaffArea }) {
           <Link href="/painel/esqueci-senha" className="font-medium text-accent-600">
             {tr('Esqueci a senha', 'Esqueci-me da palavra-passe')}
           </Link>
-          <Link href={area === 'caixa' ? '/painel/entrar' : '/caixa/entrar'} className="text-stone-500">
-            {area === 'caixa' ? 'Ir para o painel' : 'Ir para o caixa'}
+          <Link href={area === 'painel' ? '/caixa/entrar' : '/painel/entrar'} className="text-stone-500">
+            {area === 'painel' ? 'Ir para o caixa' : 'Ir para o painel'}
           </Link>
         </div>
       </div>

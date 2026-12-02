@@ -16,7 +16,8 @@ export interface Workplace {
 }
 
 export interface StaffMe {
-  user: { id: string; name: string; email: string };
+  /** platformRole: quem tem acesso à área da plataforma (/plataforma); null para os demais. */
+  user: { id: string; name: string; email: string; platformRole: 'ADMIN' | 'DEVELOPER' | null };
   workplaces: Workplace[];
   context: {
     tenantId: string;
@@ -45,7 +46,10 @@ export function useStaff(area: StaffArea, { needStore = false } = {}) {
       const m = await staffApi<StaffMe>('/api/staff/auth/me');
       setMe(m);
       const next = encodeURIComponent(window.location.pathname);
-      if (!m.context || (needStore && !m.context.storeId)) {
+      if (!m.workplaces.length && m.user.platformRole) {
+        // Quem só administra a plataforma não tem estabelecimento para escolher.
+        router.replace('/plataforma');
+      } else if (!m.context || (needStore && !m.context.storeId)) {
         router.replace(`/caixa/unidade?next=${next}`);
       } else if (area === 'painel' && m.context.role !== 'MANAGER') {
         router.replace('/caixa');

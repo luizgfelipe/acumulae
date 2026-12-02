@@ -20,6 +20,7 @@ function BrAddressForm({
   onChange,
   legacy,
   lockedInitially = false,
+  lookupPath = '/api/admin/cep',
 }: {
   value: AddressDraft;
   onChange: (v: AddressDraft) => void;
@@ -27,6 +28,8 @@ function BrAddressForm({
   legacy?: string | null;
   /** O valor inicial já veio de um CEP (edição): cidade e UF começam travadas. */
   lockedInitially?: boolean;
+  /** Rota da consulta de CEP (a área da plataforma usa a dela, que não depende de estabelecimento). */
+  lookupPath?: string;
 }) {
   const [lookup, setLookup] = useState<Lookup>(lockedInitially ? 'found' : 'idle');
   const numberRef = useRef<HTMLInputElement>(null);
@@ -49,7 +52,7 @@ function BrAddressForm({
     lastCep.current = digits;
     let cancelled = false;
     setLookup('loading');
-    staffApi<Omit<AddressFields, 'number' | 'complement'>>(`/api/admin/cep/${digits}`)
+    staffApi<Omit<AddressFields, 'number' | 'complement'>>(`${lookupPath}/${digits}`)
       .then((r) => {
         if (cancelled) return;
         set({ street: r.street || latest.current.street, district: r.district || latest.current.district, city: r.city, state: r.state });
