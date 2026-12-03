@@ -1,11 +1,15 @@
 'use client';
 
+import { Check, Star } from 'lucide-react';
 import { LOCALE, tr } from '@/lib/region';
 import { staffApi } from '@/lib/api';
-import { CONTACT_EMAIL } from '@/lib/contact';
+import { CONTACT_EMAIL, mailtoContact } from '@/lib/contact';
 import { ComparePlan, ComparePlans, SUPPORT_LABELS, brl } from '@/lib/plan';
 import { useLoad } from '@/lib/use-load';
-import { Alert, Badge, Card, cx } from './ui';
+import { Alert, Badge, cx } from './ui';
+
+/** Plano em destaque na comparação, com o selo "Mais escolhido". */
+const FEATURED_PLAN = 'PROFISSIONAL';
 
 const SUPPORT_RANK: Record<ComparePlan['supportChannel'], number> = { EMAIL: 0, WHATSAPP: 1, WHATSAPP_PRIORITARIO: 2 };
 
@@ -81,27 +85,49 @@ export function PlanCompare() {
     <section className="space-y-3">
       <div>
         <h2 className="text-lg font-semibold">Compare os planos</h2>
-        <p className="text-sm text-stone-600">Em verde, o que cada plano tem a mais que o seu.</p>
+        <p className="text-sm text-stone-600">
+          {tr(
+            'Em verde, o que cada plano tem a mais que o seu. Para mudar, toque no plano e fale com o suporte por e-mail.',
+            'A verde, o que cada plano tem a mais do que o seu. Para mudar, toque no plano e contacte o suporte por e-mail.',
+          )}
+        </p>
       </div>
-      <div className={cx('grid gap-4 sm:grid-cols-2', data.items.length >= 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
+      {/* pt-3: espaço para o selo "Mais escolhido", que fica metade para fora do card. */}
+      <div className={cx('grid gap-4 pt-3 sm:grid-cols-2', data.items.length >= 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
         {data.items.map((p) => {
           const mine = p.code === data.current;
+          const featured = p.code === FEATURED_PLAN;
           return (
-            <Card key={p.code} className={cx('flex flex-col', mine && 'ring-2 ring-brand-500')}>
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="text-xl font-extrabold">{p.name}</h3>
+            <div
+              key={p.code}
+              className={cx(
+                'relative flex flex-col rounded-2xl border p-5 transition duration-200 ease-out hover:-translate-y-1 hover:shadow-lg hover:shadow-stone-900/10',
+                featured
+                  ? 'border-brand-400 bg-gradient-to-b from-brand-50 to-white shadow-md shadow-brand-600/15'
+                  : 'border-stone-200 bg-white shadow-sm',
+                mine && 'ring-2 ring-brand-500',
+              )}
+            >
+              {featured && (
+                <span className="absolute -top-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-brand-600 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white shadow-sm">
+                  <Star className="h-3.5 w-3.5 fill-current" aria-hidden />
+                  Mais escolhido
+                </span>
+              )}
+              <div className={cx('flex items-start justify-between gap-2', featured && 'mt-1')}>
+                <h3 className={cx('text-xl font-extrabold', featured && 'text-brand-900')}>{p.name}</h3>
                 {mine && <Badge color="brand">{tr('Seu plano', 'O seu plano')}</Badge>}
               </div>
               {/* Preço 0 = valor personalizado, combinado com o Acumulaê (ex.: Piloto). */}
               {p.priceCents > 0 ? (
                 <p className="mt-1">
-                  <span className="text-2xl font-bold">{brl(p.priceCents)}</span>
+                  <span className={cx('font-bold', featured ? 'text-3xl' : 'text-2xl')}>{brl(p.priceCents)}</span>
                   <span className="text-sm text-stone-500"> /mês</span>
                 </p>
               ) : (
                 <p className="mt-1 font-semibold text-stone-600">Valor personalizado</p>
               )}
-              <dl className="mt-4 flex-1 divide-y divide-stone-100 text-sm">
+              <dl className={cx('mt-4 flex-1 divide-y text-sm', featured ? 'divide-brand-100' : 'divide-stone-100')}>
                 {ROWS.map((r) => {
                   const v = r.value(p);
                   const better = !mine && current && r.rank(p) > r.rank(current);
@@ -112,7 +138,11 @@ export function PlanCompare() {
                       <dt className="text-stone-600">{r.label}</dt>
                       <dd className={cx('text-right font-medium', better && 'text-emerald-700', worse && 'text-stone-400')}>
                         {typeof v === 'boolean' ? (
-                          <span aria-label={v ? 'Incluído' : 'Não incluído'}>{v ? '✓' : '—'}</span>
+                          v ? (
+                            <Check className="inline h-4.5 w-4.5 text-emerald-600" strokeWidth={3} aria-label="Incluído" />
+                          ) : (
+                            <span aria-label="Não incluído">—</span>
+                          )
                         ) : (
                           v
                         )}
@@ -123,14 +153,20 @@ export function PlanCompare() {
                 })}
               </dl>
               {!mine && (
-                <p className="mt-4 text-xs text-stone-500">
-                  {tr(
-                    <>Para mudar para o {p.name}, fale com o suporte do Acumulaê pelo e-mail {CONTACT_EMAIL}.</>,
-                    <>Para mudar para o {p.name}, contacte o suporte do Acumulaê pelo e-mail {CONTACT_EMAIL}.</>,
+                <a
+                  href={mailtoContact(`Mudar para o plano ${p.name}`)}
+                  title={tr(`Fale com o suporte pelo e-mail ${CONTACT_EMAIL}`, `Contacte o suporte pelo e-mail ${CONTACT_EMAIL}`)}
+                  className={cx(
+                    'mt-4 inline-flex h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold transition-colors',
+                    featured
+                      ? 'bg-brand-600 text-white shadow-sm hover:bg-brand-700'
+                      : 'border border-stone-300 bg-white text-stone-800 hover:border-stone-400 hover:bg-stone-50',
                   )}
-                </p>
+                >
+                  Quero o {p.name}
+                </a>
               )}
-            </Card>
+            </div>
           );
         })}
       </div>

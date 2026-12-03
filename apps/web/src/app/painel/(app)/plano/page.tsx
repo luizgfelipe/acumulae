@@ -1,5 +1,6 @@
 'use client';
 
+import { Check, Lock } from 'lucide-react';
 import { LOCALE, tr } from '@/lib/region';
 import { useEffect } from 'react';
 import { usePanel } from '@/components/panel-context';
@@ -36,13 +37,13 @@ export default function PlanPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">
-          <Card>
+          <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-white shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-sm text-stone-500">Plano contratado</p>
-                <p className="text-2xl font-extrabold">{plan.contracted.name}</p>
+                <p className="text-sm text-white/80">Plano contratado</p>
+                <p className="text-3xl font-extrabold">{plan.contracted.name}</p>
                 {plan.expired && (
-                  <p className="text-sm text-red-700">
+                  <p className="mt-1 inline-block rounded-lg bg-white px-2 py-0.5 text-sm font-medium text-red-700">
                     {tr(`Vencido: valendo os recursos do plano ${plan.plan.name}`, `Expirado: estão em vigor os recursos do plano ${plan.plan.name}`)}
                   </p>
                 )}
@@ -50,28 +51,28 @@ export default function PlanPage() {
               {!plan.expired &&
                 (plan.plan.priceCents > 0 ? (
                   <p className="text-right">
-                    <span className="text-xl font-bold">{brl(plan.plan.priceCents)}</span>
-                    <span className="block text-xs text-stone-500">por mês</span>
+                    <span className="text-2xl font-bold">{brl(plan.plan.priceCents)}</span>
+                    <span className="block text-xs text-white/80">por mês</span>
                   </p>
                 ) : (
                   // Preço 0 = valor personalizado, combinado com o Acumulaê (ex.: Piloto).
-                  <p className="text-right text-sm font-semibold text-stone-600">Valor personalizado</p>
+                  <p className="text-right text-sm font-semibold text-white/90">Valor personalizado</p>
                 ))}
             </div>
-            <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <dt className="text-stone-500">Validade</dt>
-                <dd className="font-medium">
+            <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
+              <div className="rounded-xl bg-white/15 px-3 py-2">
+                <dt className="text-white/80">Validade</dt>
+                <dd className="font-semibold">
                   {plan.expiresAt ? new Date(plan.expiresAt).toLocaleDateString(LOCALE) : tr('Sem data de vencimento', 'Sem data de expiração')}
-                  {left !== null && left > 0 && <span className="text-stone-500"> · {left === 1 ? 'falta 1 dia' : `faltam ${left} dias`}</span>}
+                  {left !== null && left > 0 && <span className="font-normal text-white/80"> · {left === 1 ? 'falta 1 dia' : `faltam ${left} dias`}</span>}
                 </dd>
               </div>
-              <div>
-                <dt className="text-stone-500">Suporte</dt>
-                <dd className="font-medium">{SUPPORT_LABELS[plan.plan.supportChannel]}</dd>
+              <div className="rounded-xl bg-white/15 px-3 py-2">
+                <dt className="text-white/80">Suporte</dt>
+                <dd className="font-semibold">{SUPPORT_LABELS[plan.plan.supportChannel]}</dd>
               </div>
             </dl>
-          </Card>
+          </section>
 
           <Card>
             <h2 className="mb-4 font-semibold">Uso do plano</h2>
@@ -169,9 +170,11 @@ function UsageRow({ label, usage, hint, warnRatio = 1 }: { label: string; usage:
 function Feature({ on, children }: { on: boolean; children: React.ReactNode }) {
   return (
     <li className={cx('flex items-start gap-2', !on && 'text-stone-400')}>
-      <span aria-hidden className={on ? 'text-emerald-600' : ''}>
-        {on ? '✓' : '🔒'}
-      </span>
+      {on ? (
+        <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" strokeWidth={3} aria-hidden />
+      ) : (
+        <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      )}
       <span>{children}</span>
     </li>
   );
