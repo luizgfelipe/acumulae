@@ -171,6 +171,16 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
 - **Telas do cliente sem "piscar":** Cartões, Meu QR, Ler QR, Conta, cartão e Notificações ficam no layout `app/(cliente)/layout.tsx`, que carrega o cliente uma vez e mantém o cabeçalho e o menu montados entre as trocas de tela.
 - **Pendente:** notificações antigas não são apagadas automaticamente (avaliar uma limpeza depois de alguns meses).
 
+## Arquivar cartão (03/12/2026)
+
+- **Uma ação só, "Arquivar cartão"**, na tela do cartão. Não existe "excluir cartão": como os selos têm que valer quando o cliente volta, excluir e arquivar seriam a mesma coisa por baixo. Apagar os dados de verdade continua sendo pela exclusão da conta.
+- **Só muda a visibilidade** (`memberships.archived_at`). Saldo, recompensas e histórico ficam; o cartão vai para "Arquivados", no fim da carteira, e sai do destaque de recompensas. O painel do estabelecimento não muda: o cliente continua na lista e nos relatórios.
+- **Volta sozinho** com um novo lançamento, um resgate ou a leitura do QR do balcão, de onde parou. O cliente também restaura pelo app (em "Arquivados" ou no próprio cartão).
+- **Por cartão, não por estabelecimento:** quem tem dois programas no mesmo lugar arquiva um e mantém o outro. Ler o QR do balcão restaura todos os do estabelecimento.
+- **Promoções:** o modal de confirmação pergunta "Desabilitar promoções do estabelecimento?" (só para quem recebe). Vem desligado: o cliente escolhe. Como o consentimento é por estabelecimento, desligar vale para todos os cartões dele lá. Restaurar não religa as promoções.
+- **Recompensa disponível** não impede arquivar; o modal avisa, e ela pode ser resgatada no caixa normalmente.
+- API: `PATCH /api/me/memberships/{id}/archive` com `{ archived, disablePromotions? }`; `archivedAt` vem na lista e no detalhe do cartão.
+
 ## Notificações no celular (Web Push) (20/11/2026)
 
 - **Quem ativar recebe no celular; quem não ativar continua vendo só no sino.** Ativa em Conta → "Notificações no celular" ou pelo convite na tela de Notificações. Vale por aparelho e pode ser desligado a qualquer momento.
