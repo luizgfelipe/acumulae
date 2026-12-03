@@ -65,6 +65,10 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
   - "cadastros pelo QR" por unidade no painel da Rede (qual cartaz funciona), que hoje ainda atribui o cliente novo à unidade do **primeiro selo**;
   - o filtro **"Cadastrados que nunca voltaram"** (cartão sem nenhum selo) em Relatórios, com envio de notificação como os demais filtros.
   - O filtro "nunca voltaram" serve para todos os planos com relatórios, mesmo com uma unidade, e pode ser feito antes do resto.
+- **Exportação de clientes em streaming** — avaliada em 03/12/2026. Hoje `exportCustomers` (`apps/api/src/admin/reports.service.ts`) busca todos os cartões de uma vez, monta o CSV inteiro em memória e, com filtro, passa a lista de ids num `IN (...)`. Não incomoda até uns 10 mil cartões (estimativa pelo código, sem medição); a partir de dezenas de milhares pesa em memória, segura a API por instantes e o `IN` esbarra no limite de ~32 mil parâmetros do Postgres. Proposta:
+  - **Ler em lotes com cursor** (ex.: 2 mil por vez) e escrever direto na resposta: memória constante, a API não trava e o download começa na hora. O botão do painel não muda.
+  - **Filtro como subconsulta** na mesma query, sem a lista de ids.
+  - **Background com aviso por e-mail só se precisar** (centenas de milhares de cartões, ou exportação com o histórico de lançamentos). Daria para seguir o modelo da fila de push (`FOR UPDATE SKIP LOCKED`, `worker.ts`). Nesse caso, mandar **link que expira e exige login no painel**, nunca o CSV em anexo (dados pessoais, LGPD), e tratar a falha de envio, que hoje o `MailService` só registra no log.
 
 ## Revisões após o primeiro uso (19/11/2026)
 
