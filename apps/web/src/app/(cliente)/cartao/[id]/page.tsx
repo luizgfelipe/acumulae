@@ -1,11 +1,11 @@
 'use client';
 
-import { ArrowLeft } from 'lucide-react';
+import { Archive, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { StampGrid } from '@/components/stamps';
-import { Alert, Badge, Button, Card, FullPageSpinner, LinkButton, TenantAvatar, cx } from '@/components/ui';
+import { Alert, Badge, Button, Card, FullPageSpinner, LinkButton, Modal, Switch, TenantAvatar, cx } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { cardDisplay, leftoverLabel, rewardsLabel } from '@/lib/card-display';
 import { WhatsAppIcon } from '@/components/whatsapp-icon';
@@ -32,6 +32,7 @@ interface Detail {
   rules: { redeemWeekdaysText: string | null; redeemBlockedToday: string | null };
   firstVisitAt: string | null;
   marketingConsent: boolean | null;
+  archivedAt: string | null;
   rewards: Array<{ id: string; description: string; status: string; unlockedAt: string; redeemedAt: string | null; redeemedStore: string | null }>;
   history: Array<{ id: string; type: string; quantity: number; amountCents: number | null; createdAt: string; storeName: string | null }>;
 }
@@ -63,6 +64,8 @@ function MembershipPage() {
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [consentMsg, setConsentMsg] = useState<string | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
     api<Detail>(`/api/me/memberships/${id}`).then(setD).catch((e) => setError(errorMessage(e)));
@@ -85,6 +88,19 @@ function MembershipPage() {
     }
   }
 
+  async function restore() {
+    if (!d) return;
+    setRestoring(true);
+    try {
+      await api(`/api/me/memberships/${d.membershipId}/archive`, { method: 'PATCH', body: { archived: false } });
+      setD({ ...d, archivedAt: null });
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setRestoring(false);
+    }
+  }
+
   if (error)
     return (
       <div className="space-y-4 pt-2">
@@ -104,6 +120,21 @@ function MembershipPage() {
     <>
       <div className="space-y-5 pt-2">
         <BackLink />
+        {d.archivedAt && (
+          <Alert kind="info">
+            <div className="flex items-center justify-between gap-3">
+              <span>
+                {tr(
+                  'Este cartão está arquivado. Seu progresso continua guardado.',
+                  'Este cartão está arquivado. O seu progresso continua guardado.',
+                )}
+              </span>
+              <Button size="sm" variant="secondary" className="shrink-0" loading={restoring} onClick={restore}>
+                Restaurar
+              </Button>
+            </div>
+          </Alert>
+        )}
         {isNew && (
           <Alert kind="success">
             {tr(
@@ -299,8 +330,95 @@ function MembershipPage() {
             ))}
           </ul>
         </Card>
+
+        {!d.archivedAt && (
+          <Button variant="ghost" className="w-full text-stone-500" onClick={() => setArchiveOpen(true)}>
+            <Archive className="h-4.5 w-4.5" aria-hidden />
+            Arquivar cartão
+          </Button>
+        )}
       </div>
+
+      {archiveOpen && <ArchiveModal d={d} rewards={available.length} onClose={() => setArchiveOpen(false)} />}
     </>
+  );
+}
+
+/**
+ * Confirma o arquivamento: o cartão sai da carteira, mas saldo e recompensas continuam. Quem recebe
+ * promoções do estabelecimento escolhe aqui se quer desligá-las junto (vale para todos os cartões dele lá).
+ */
+function ArchiveModal({ d, rewards, onClose }: { d: Detail; rewards: number; onClose: () => void }) {
+  const router = useRouter();
+  const [disablePromotions, setDisablePromotions] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const receivesPromotions = d.marketingConsent === true;
+
+  async function submit() {
+    setLoading(true);
+    setError(null);
+    try {
+      await api(`/api/me/memberships/${d.membershipId}/archive`, {
+        method: 'PATCH',
+        body: { archived: true, disablePromotions: receivesPromotions && disablePromotions },
+      });
+      router.push('/');
+    } catch (e) {
+      setError(errorMessage(e));
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Arquivar cartão?">
+      <div className="space-y-4">
+        <p className="-mt-2 text-sm text-stone-600">
+          {tr(
+            <>
+              O cartão do <strong>{d.tenant.name}</strong> sai da sua carteira e vai para Arquivados. Nada é apagado: se você voltar e ganhar{' '}
+              {d.unitLabelPlural}, ele reaparece de onde parou.
+            </>,
+            <>
+              O cartão do <strong>{d.tenant.name}</strong> sai da sua carteira e vai para Arquivados. Nada é apagado: se voltar e ganhar{' '}
+              {d.unitLabelPlural}, ele reaparece onde ficou.
+            </>,
+          )}
+        </p>
+        {rewards > 0 && (
+          <Alert kind="warning">
+            {rewardsLabel(rewards)} {tr('neste cartão. Dá para resgatar mesmo com ele arquivado.', 'neste cartão. Pode resgatar mesmo com ele arquivado.')}
+          </Alert>
+        )}
+        {receivesPromotions && (
+          <div className="flex items-center gap-3 rounded-xl border border-stone-200 px-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">{tr('Desabilitar promoções do estabelecimento?', 'Desativar promoções do estabelecimento?')}</p>
+              <p className="text-xs text-stone-500">
+                {tr(
+                  `O ${d.tenant.name} deixa de enviar ofertas para você. Dá para religar em Conta.`,
+                  `O ${d.tenant.name} deixa de lhe enviar ofertas. Pode voltar a ligar em Conta.`,
+                )}
+              </p>
+            </div>
+            <Switch
+              checked={disablePromotions}
+              onChange={setDisablePromotions}
+              label={tr('Desabilitar promoções do estabelecimento', 'Desativar promoções do estabelecimento')}
+            />
+          </div>
+        )}
+        {error && <Alert>{error}</Alert>}
+        <div className="grid gap-2">
+          <Button variant="dark" className="h-11" loading={loading} onClick={submit}>
+            Arquivar
+          </Button>
+          <Button variant="ghost" className="h-11" onClick={onClose} disabled={loading}>
+            Cancelar
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

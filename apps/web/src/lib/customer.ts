@@ -47,6 +47,8 @@ export interface MembershipCard {
   tenant: TenantBrief;
   marketingConsent: boolean | null;
   lastVisitAt: string | null;
+  /** Arquivado pelo cliente: fica em "Arquivados" até ele restaurar ou voltar ao estabelecimento. */
+  archivedAt: string | null;
 }
 
 /**

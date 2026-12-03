@@ -40,10 +40,11 @@ function savePref(key: string, value: string) {
   }
 }
 
-/** Cartões do cliente: destaque das recompensas, ordem, pilha ou lista, busca e os pausados/encerrados à parte. */
-export function CardWallet({ cards }: { cards: MembershipCard[] }) {
-  const active = useMemo(() => cards.filter(isCardActive), [cards]);
-  const inactive = useMemo(() => cards.filter((c) => !isCardActive(c)), [cards]);
+/** Cartões do cliente: destaque das recompensas, ordem, pilha ou lista, busca e, à parte, os pausados/encerrados e os arquivados. */
+export function CardWallet({ cards, onRestore }: { cards: MembershipCard[]; onRestore: (membershipId: string) => Promise<void> }) {
+  const active = useMemo(() => cards.filter((c) => !c.archivedAt && isCardActive(c)), [cards]);
+  const inactive = useMemo(() => cards.filter((c) => !c.archivedAt && !isCardActive(c)), [cards]);
+  const archived = useMemo(() => cards.filter((c) => c.archivedAt), [cards]);
 
   const [view, setViewState] = useState<View>(() => readPref(VIEW_KEY, ['stack', 'list'], active.length >= 3 ? 'stack' : 'list'));
   const [sort, setSortState] = useState<CardSort>(() => readPref(SORT_KEY, ['reward', 'recent'], 'reward'));
@@ -73,6 +74,7 @@ export function CardWallet({ cards }: { cards: MembershipCard[] }) {
 
   const visible = sortCards(active, sort).filter(matches);
   const visibleInactive = sortCards(inactive, 'recent').filter(matches);
+  const visibleArchived = sortCards(archived, 'recent').filter(matches);
   const rewards = sortCards(
     active.filter((c) => c.rewardsAvailable > 0),
     'reward',
@@ -123,7 +125,7 @@ export function CardWallet({ cards }: { cards: MembershipCard[] }) {
         </div>
       )}
 
-      {q && visible.length === 0 && visibleInactive.length === 0 && (
+      {q && visible.length === 0 && visibleInactive.length === 0 && visibleArchived.length === 0 && (
         <p className="py-6 text-center text-sm text-stone-500">
           {tr(<>Nenhum cartão encontrado para “{query.trim()}”.</>, <>Nenhum cartão encontrado para «{query.trim()}».</>)}
         </p>
@@ -152,7 +154,67 @@ export function CardWallet({ cards }: { cards: MembershipCard[] }) {
           </div>
         </details>
       )}
+
+      {visibleArchived.length > 0 && (
+        <details className="group pt-2" open={active.length + inactive.length === 0 || undefined}>
+          <summary className="flex list-none items-center gap-1 rounded-lg py-1 text-sm font-semibold text-stone-600 [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden />
+            Arquivados ({visibleArchived.length})
+          </summary>
+          <p className="mt-2 text-sm text-stone-500">
+            {tr(
+              'Seu progresso continua guardado. O cartão volta sozinho quando você ganhar selos de novo.',
+              'O seu progresso continua guardado. O cartão volta sozinho quando voltar a ganhar carimbos.',
+            )}
+          </p>
+          <ul className="mt-3 space-y-2">
+            {visibleArchived.map((c) => (
+              <ArchivedRow key={c.membershipId} card={c} showProgram={multiProgram(c)} onRestore={onRestore} />
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
+  );
+}
+
+/** Cartão arquivado: linha compacta que abre o cartão, com o botão de restaurar. */
+function ArchivedRow({
+  card: c,
+  showProgram,
+  onRestore,
+}: {
+  card: MembershipCard;
+  showProgram: boolean;
+  onRestore: (membershipId: string) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const { shown } = cardDisplay(c);
+  return (
+    <li className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white px-3 py-2.5">
+      <Link href={`/cartao/${c.membershipId}`} className="flex min-w-0 flex-1 items-center gap-3">
+        <TenantAvatar name={c.tenant.name} logoUrl={c.tenant.logoUrl} color={cardTheme(c.tenant).accent} size={36} />
+        <span className="min-w-0">
+          <span className="block truncate font-semibold">{c.tenant.name}</span>
+          <span className="block truncate text-xs text-stone-500">
+            {showProgram && `${c.programName} · `}
+            {shown}/{c.goal} {c.unitLabelPlural}
+            {c.rewardsAvailable > 0 && ` · ${plural(c.rewardsAvailable, 'recompensa', 'recompensas')}`}
+          </span>
+        </span>
+      </Link>
+      <Button
+        size="sm"
+        variant="secondary"
+        loading={busy}
+        onClick={async () => {
+          setBusy(true);
+          await onRestore(c.membershipId).finally(() => setBusy(false));
+        }}
+      >
+        Restaurar
+      </Button>
+    </li>
   );
 }
 

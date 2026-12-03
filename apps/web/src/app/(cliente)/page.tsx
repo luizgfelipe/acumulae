@@ -34,6 +34,19 @@ function Cards({ firstName }: { firstName: string }) {
     return () => document.removeEventListener('visibilitychange', onFocus);
   }, [load]);
 
+  // Devolve o cartão arquivado à carteira. Se falhar, recarrega a lista para mostrar o estado real.
+  const restore = useCallback(
+    async (membershipId: string) => {
+      try {
+        await api(`/api/me/memberships/${membershipId}/archive`, { method: 'PATCH', body: { archived: false } });
+        setCards((cs) => cs && cs.map((c) => (c.membershipId === membershipId ? { ...c, archivedAt: null } : c)));
+      } catch {
+        load();
+      }
+    },
+    [load],
+  );
+
   if (error) return <Alert>{error}</Alert>;
   if (!cards) return <FullPageSpinner />;
 
@@ -72,7 +85,7 @@ function Cards({ firstName }: { firstName: string }) {
         </Card>
       )}
 
-      {cards.length > 0 && <CardWallet cards={cards} />}
+      {cards.length > 0 && <CardWallet cards={cards} onRestore={restore} />}
     </div>
   );
 }
