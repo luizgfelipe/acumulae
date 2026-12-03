@@ -353,6 +353,8 @@ export class LoyaltyService {
         cachedLeftoverCents: leftover,
         lastVisitAt: now,
         firstVisitAt: m.firstVisitAt ?? now,
+        // Cliente voltou: o cartão arquivado reaparece na carteira, de onde parou.
+        archivedAt: null,
       },
     });
 
@@ -484,7 +486,7 @@ export class LoyaltyService {
 
     const updated = await tx.membership.update({
       where: { id: m.id },
-      data: { cachedRewardsAvailable: m.cachedRewardsAvailable - quantity, lastVisitAt: now },
+      data: { cachedRewardsAvailable: m.cachedRewardsAvailable - quantity, lastVisitAt: now, archivedAt: null },
     });
     const rewards = await tx.reward.findMany({ where: { id: { in: chosen.slice(0, quantity).map((r) => r.id) } } });
     await notify(tx, m, redeemedMessage({ tenant: await tenantName(tx, input.tenantId), count: quantity, reward: chosen[0].description }));

@@ -8,6 +8,7 @@ import {
   MeService,
   changePasswordSchema,
   acceptTermsSchema,
+  archiveSchema,
   completeProfileSchema,
   consentSchema,
   deleteMeSchema,
@@ -90,6 +91,16 @@ export class MeController {
     @Body(new ZodPipe(consentSchema)) body: z.infer<typeof consentSchema>,
   ) {
     return this.me.setConsent(c, id, body.marketingConsent);
+  }
+
+  /** Tira o cartão da carteira (ou devolve). O saldo e o histórico não mudam. */
+  @Patch('memberships/:id/archive')
+  archive(
+    @CurrentCustomer() c: CustomerPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(archiveSchema)) body: z.infer<typeof archiveSchema>,
+  ) {
+    return this.me.setArchived(c, id, body);
   }
 
   @Delete()

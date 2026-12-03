@@ -495,6 +495,9 @@ model Membership {
   /// Unidade em que o cliente entrou no programa: a do QR do balcão (`?u=`) ou a do primeiro lançamento.
   /// Com ela o cliente já é "da unidade" para as notificações por unidade, antes do primeiro selo.
   signupStoreId          String?   @map("signup_store_id") @db.Uuid
+  /// Arquivado pelo cliente: sai da carteira dele, mas o saldo e o histórico continuam. Um novo lançamento,
+  /// um resgate ou o QR do balcão trazem o cartão de volta. Não muda nada no painel do estabelecimento.
+  archivedAt             DateTime? @map("archived_at") @db.Timestamptz(3)
   /// Caches derivados do ledger (reconstruíveis).
   cachedBalance          Int       @default(0) @map("cached_balance")
   cachedRewardsAvailable Int       @default(0) @map("cached_rewards_available")

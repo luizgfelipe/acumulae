@@ -40,6 +40,11 @@ export const joinSchema = z.object({
   store: z.string().trim().max(60).nullish(),
 });
 export const consentSchema = z.object({ marketingConsent: z.boolean() });
+export const archiveSchema = z.object({
+  archived: z.boolean(),
+  /** Ao arquivar: o cliente escolheu também desligar as promoções do estabelecimento. */
+  disablePromotions: z.boolean().optional(),
+});
 export const deleteMeSchema = z.object({
   password: z.string().max(128).optional(),
   /** A palavra que o cliente digita: EXCLUIR (BR) ou ELIMINAR (PT). */
@@ -71,7 +76,7 @@ export class MeService {
 
   async me(id: string) {
     const c = await this.prisma.customer.findUniqueOrThrow({ where: { id } });
-    const pendingConsents = await this.prisma.membership.count({ where: { customerId: id, marketingConsent: null } });
+    const pendingConsents = await this.prisma.membership.count({ where: { customerId: id, marketingConsent: null, archivedAt: null } });
     return { ...publicCustomer(c), pendingConsents };
   }
 
@@ -153,6 +158,8 @@ export class MeService {
       },
       marketingConsent: m.marketingConsent,
       lastVisitAt: m.lastVisitAt,
+      /** Arquivado pelo cliente: o app mostra à parte, em "Arquivados". */
+      archivedAt: m.archivedAt,
     }));
   }
 
@@ -170,6 +177,8 @@ export class MeService {
     // Um cartão para cada programa ativo do estabelecimento.
     const ids: string[] = [];
     for (const p of programs) ids.push((await this.loyalty.ensureMembership(this.prisma, tenant.id, me.id, p.id, signupStoreId)).id);
+    // Ler o QR do balcão de novo traz de volta os cartões arquivados.
+    await this.prisma.membership.updateMany({ where: { id: { in: ids }, archivedAt: { not: null } }, data: { archivedAt: null } });
     return { membershipId: ids[0], membershipIds: ids };
   }
 
@@ -215,6 +224,7 @@ export class MeService {
         redeemBlockedToday: redeemRestriction(p),
       },
       marketingConsent: m.marketingConsent,
+      archivedAt: m.archivedAt,
       firstVisitAt: m.firstVisitAt,
       lastVisitAt: m.lastVisitAt,
       rewards: rewards.map((r) => ({
@@ -244,6 +254,27 @@ export class MeService {
       data: { marketingConsent: consent, marketingConsentAt: new Date() },
     });
     return { membershipId: id, marketingConsent: consent };
+  }
+
+  /**
+   * Arquiva ou restaura o cartão na carteira do cliente. Só muda a visibilidade: saldo, recompensas e
+   * histórico continuam, e o estabelecimento segue vendo o cliente. Ao arquivar, `disablePromotions`
+   * desliga as promoções do estabelecimento inteiro (o consentimento é por estabelecimento).
+   */
+  async setArchived(me: CustomerPrincipal, id: string, input: z.infer<typeof archiveSchema>) {
+    const m = await this.ownMembership(me, id);
+    const now = new Date();
+    const disable = input.archived && input.disablePromotions === true;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.membership.update({ where: { id: m.id }, data: { archivedAt: input.archived ? (m.archivedAt ?? now) : null } });
+      if (disable) {
+        await tx.membership.updateMany({
+          where: { tenantId: m.tenantId, customerId: me.id },
+          data: { marketingConsent: false, marketingConsentAt: now },
+        });
+      }
+    });
+    return { membershipId: id, archived: input.archived, marketingConsent: disable ? false : m.marketingConsent };
   }
 
   /**

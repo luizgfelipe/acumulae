@@ -13,6 +13,7 @@ import {
   ensurePlan,
   managerAgent,
   personalQr,
+  redeem,
   resetDb,
   resolveQr,
   uniq,
@@ -101,6 +102,82 @@ describe('Cartões do cliente (RN-81, RN-83)', () => {
     await intruder.agent.get(`/api/me/memberships/${m.id}`).expect(404);
     await intruder.agent.patch(`/api/me/memberships/${m.id}/consent`).send({ marketingConsent: true }).expect(404);
     expect((await prisma.membership.findUniqueOrThrow({ where: { id: m.id } })).marketingConsent).toBeNull();
+  });
+});
+
+describe('Arquivar cartão', () => {
+  const archive = (agent: Awaited<ReturnType<typeof customerAgent>>['agent'], id: string, body: Record<string, unknown>) =>
+    agent.patch(`/api/me/memberships/${id}/archive`).send(body);
+
+  it('sai da carteira sem perder o saldo, e um novo lançamento traz de volta de onde parou', async () => {
+    const { t, pos } = await store();
+    const c = await customerAgent(app);
+    const ref = (await resolveQr(pos, await personalQr(c.agent))).customerRef;
+    await credit(pos, ref, 4).expect(201);
+    const m = await prisma.membership.findFirstOrThrow({ where: { tenantId: t.tenantId, customerId: c.id } });
+
+    const r = await archive(c.agent, m.id, { archived: true }).expect(200);
+    expect(r.body).toMatchObject({ membershipId: m.id, archived: true });
+    const cards = await c.agent.get('/api/me/memberships').expect(200);
+    expect(cards.body).toHaveLength(1);
+    expect(cards.body[0]).toMatchObject({ balance: 4 });
+    expect(cards.body[0].archivedAt).toEqual(expect.any(String));
+    expect((await c.agent.get(`/api/me/memberships/${m.id}`).expect(200)).body.archivedAt).toEqual(expect.any(String));
+
+    await credit(pos, ref, 2).expect(201);
+    const after = await c.agent.get('/api/me/memberships').expect(200);
+    expect(after.body[0]).toMatchObject({ balance: 6, archivedAt: null });
+  });
+
+  it('desliga as promoções do estabelecimento só se o cliente escolher', async () => {
+    const a = await store();
+    const b = await store();
+    const c = await customerAgent(app);
+    const ja = await c.agent.post('/api/me/memberships').send({ slug: a.t.slug }).expect(201);
+    const jb = await c.agent.post('/api/me/memberships').send({ slug: b.t.slug }).expect(201);
+    await c.agent.patch('/api/me/consent').send({ marketingConsent: true }).expect(200);
+
+    const kept = await archive(c.agent, ja.body.membershipId, { archived: true }).expect(200);
+    expect(kept.body.marketingConsent).toBe(true);
+    const off = await archive(c.agent, jb.body.membershipId, { archived: true, disablePromotions: true }).expect(200);
+    expect(off.body.marketingConsent).toBe(false);
+
+    expect((await prisma.membership.findUniqueOrThrow({ where: { id: ja.body.membershipId } })).marketingConsent).toBe(true);
+    expect((await prisma.membership.findUniqueOrThrow({ where: { id: jb.body.membershipId } })).marketingConsent).toBe(false);
+  });
+
+  it('o cliente restaura pelo app ou lendo o QR do balcão; resgatar também traz de volta', async () => {
+    const { t, pos } = await store({ program: { goal: 2 } });
+    const c = await customerAgent(app);
+    const ref = (await resolveQr(pos, await personalQr(c.agent))).customerRef;
+    await credit(pos, ref, 2).expect(201);
+    const m = await prisma.membership.findFirstOrThrow({ where: { tenantId: t.tenantId, customerId: c.id } });
+    const archivedAt = async () => (await prisma.membership.findUniqueOrThrow({ where: { id: m.id } })).archivedAt;
+
+    await archive(c.agent, m.id, { archived: true }).expect(200);
+    await archive(c.agent, m.id, { archived: false, disablePromotions: true }).expect(200);
+    expect(await archivedAt()).toBeNull();
+    // disablePromotions só vale ao arquivar.
+    expect((await prisma.membership.findUniqueOrThrow({ where: { id: m.id } })).marketingConsent).toBeNull();
+
+    await archive(c.agent, m.id, { archived: true }).expect(200);
+    await c.agent.post('/api/me/memberships').send({ slug: t.slug }).expect(201);
+    expect(await archivedAt()).toBeNull();
+
+    await archive(c.agent, m.id, { archived: true }).expect(200);
+    await redeem(pos, ref).expect(201);
+    expect(await archivedAt()).toBeNull();
+  });
+
+  it('um cliente não arquiva o cartão de outro', async () => {
+    const { t, pos } = await store();
+    const owner = await customerAgent(app);
+    const intruder = await customerAgent(app);
+    await credit(pos, (await resolveQr(pos, await personalQr(owner.agent))).customerRef, 1).expect(201);
+    const m = await prisma.membership.findFirstOrThrow({ where: { tenantId: t.tenantId } });
+    await archive(intruder.agent, m.id, { archived: true }).expect(404);
+    await archive(owner.agent, m.id, {}).expect(400);
+    expect((await prisma.membership.findUniqueOrThrow({ where: { id: m.id } })).archivedAt).toBeNull();
   });
 });
 
