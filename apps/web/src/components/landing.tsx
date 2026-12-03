@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, BellRing, ChartColumn, Check, Copy, ExternalLink, Gift, Mail, Palette, QrCode, ShieldCheck, Smartphone, Store, Users, WalletCards } from 'lucide-react';
+import { ArrowRight, BellRing, Check, Copy, ExternalLink, Gift, Mail, Palette, QrCode, ShieldCheck, Smartphone, Store, Users, WalletCards } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cardTheme, type CardStyle } from '@/lib/card-theme';
 import { CONTACT_EMAIL } from '@/lib/contact';
@@ -323,13 +323,13 @@ const BUSINESS: Array<{ Icon: LucideIcon; text: string }> = tr(
     { Icon: Palette, text: 'Cartão com a sua marca: logo, cores e o ícone do selo.' },
     { Icon: QrCode, text: 'Lançamento em segundos no caixa, pelo celular do atendente.' },
     { Icon: Users, text: 'Saiba quem são seus clientes e chame de volta quem sumiu.' },
-    { Icon: ChartColumn, text: 'Relatórios por unidade, funcionário e aniversariantes.' },
+    { Icon: BellRing, text: 'Notificações para todos, para os aniversariantes do mês ou para quem sumiu.' },
   ],
   [
     { Icon: Palette, text: 'Cartão com a sua marca: logótipo, cores e o ícone do carimbo.' },
     { Icon: QrCode, text: 'Registo em segundos ao balcão, pelo telemóvel do operador.' },
     { Icon: Users, text: 'Conheça os seus clientes e volte a chamar quem deixou de aparecer.' },
-    { Icon: ChartColumn, text: 'Relatórios por unidade, funcionário e aniversariantes.' },
+    { Icon: BellRing, text: 'Notificações para todos, para os aniversariantes do mês ou para quem deixou de aparecer.' },
   ],
 );
 
