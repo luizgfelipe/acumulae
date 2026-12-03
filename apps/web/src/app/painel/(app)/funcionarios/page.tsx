@@ -1,8 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 import { usePanel } from '@/components/panel-context';
-import { Alert, Badge, Button, Card, Field, FullPageSpinner, Input, Modal, Select } from '@/components/ui';
+import { StaffReport } from '@/components/staff-report';
+import { Alert, Badge, Button, Card, Field, FullPageSpinner, Input, Modal, Select, cx } from '@/components/ui';
 import { errorMessage, staffApi } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { tr } from '@/lib/region';
@@ -34,6 +36,8 @@ export default function StaffPage() {
   /** Escolha de unidades de um atendente (editar, ou ao tornar um gestor atendente). */
   const [storesFor, setStoresFor] = useState<{ member: StaffData['members'][number]; demote: boolean } | null>(null);
   const { plan, reload: reloadPanel } = usePanel();
+  /** Equipe (quem tem acesso) ou os lançamentos de cada um no período. */
+  const [tab, setTab] = useState<'team' | 'activity'>('team');
   const staffLimit = plan?.limits.staff;
 
   async function invite(e: FormEvent) {
@@ -84,8 +88,46 @@ export default function StaffPage() {
           </p>
         )}
       </div>
+      <div className="flex gap-1 rounded-xl bg-stone-200/70 p-1 text-sm font-medium sm:max-w-md" role="tablist">
+        {(
+          [
+            ['team', tr('Equipe', 'Equipa')],
+            ['activity', tr('Lançamentos por funcionário', 'Registos por funcionário')],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={cx('flex-1 rounded-lg px-3 py-2 transition-colors', tab === key ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900')}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       {actionError && <Alert>{actionError}</Alert>}
 
+      {tab === 'activity' &&
+        (plan?.features.reports ? (
+          <StaffReport />
+        ) : (
+          <Card className="max-w-xl">
+            <h2 className="font-semibold">Disponível a partir do plano Profissional</h2>
+            <p className="mt-1 text-sm text-stone-700">
+              {tr(
+                'Veja quantos lançamentos cada funcionário fez, quantos foram pelo telefone (sem o QR do cliente), os estornos e os resgates.',
+                'Veja quantos registos cada funcionário fez, quantos foram pelo telemóvel (sem o QR do cliente), as anulações e os resgates.',
+              )}
+            </p>
+            <Link href="/painel/plano" className="mt-3 inline-block font-medium text-accent-600 underline">
+              {tr('Ver meu plano', 'Ver o meu plano')}
+            </Link>
+          </Card>
+        ))}
+
+      {tab === 'team' && (
+        <>
       <Card className="p-0">
         <ul className="divide-y divide-stone-100">
           {data.members.map((m) => (
@@ -177,6 +219,9 @@ export default function StaffPage() {
           </Button>
         </form>
       </Card>
+
+        </>
+      )}
 
       <StoresModal
         key={storesFor?.member.membershipId ?? 'none'}

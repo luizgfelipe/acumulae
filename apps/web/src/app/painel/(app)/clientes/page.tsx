@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { ExportCustomersButton } from '@/components/export-customers';
 import { Alert, Badge, Button, Card, Input, Spinner } from '@/components/ui';
 import { staffApi } from '@/lib/api';
 import { formatDate, formatE164 } from '@/lib/format';
@@ -54,7 +55,10 @@ export default function CustomersPage() {
           <h1 className="text-2xl font-bold">Clientes</h1>
           <p className="text-sm text-stone-600">{data ? `${data.total} cliente(s) vinculados` : ' '}</p>
         </div>
-        <Input className="max-w-xs" placeholder={tr('Buscar por nome ou telefone', 'Pesquisar por nome ou telemóvel')} value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Input className="w-64 max-w-full" placeholder={tr('Buscar por nome ou telefone', 'Pesquisar por nome ou telemóvel')} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <ExportCustomersButton />
+        </div>
       </div>
       {error && <Alert>{error}</Alert>}
       <Card className="p-0">
