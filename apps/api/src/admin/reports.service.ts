@@ -7,11 +7,23 @@ import { pageSchema } from '../common/schemas';
 import { TERMS_DATA_SHARING_SINCE } from '../common/terms';
 import { addDays, localDay, localToUtc, startOfMonthLocal } from '../common/time';
 import { ACTIVE_CUSTOMER_DAYS, activeCustomers, effectivePlan, planFeatureError } from '../plans/plans';
+import { segmentKey, segmentSchema, segmentWhere, storeWhere } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AdminCtx } from './admin.service';
 
-export const birthdaysQuerySchema = pageSchema.extend({ month: z.coerce.number().int().min(1).max(12).optional() });
-export const inactiveQuerySchema = pageSchema.extend({ days: z.coerce.number().int().refine((d) => [30, 60, 90].includes(d), 'use 30, 60 ou 90') });
+/** Unidade opcional nas listas: só os clientes dela (cadastro nela ou algum lançamento nela), como no envio de notificação. */
+const storeFilter = { storeId: z.string().uuid().optional() };
+export const birthdaysQuerySchema = pageSchema.extend({ month: z.coerce.number().int().min(1).max(12).optional(), ...storeFilter });
+export const inactiveQuerySchema = pageSchema.extend({ days: z.coerce.number().int().refine((d) => [30, 60, 90].includes(d), 'use 30, 60 ou 90'), ...storeFilter });
+/**
+ * Exportação de clientes: os mesmos públicos da notificação (?type=all|birthdays|inactive, padrão all), a unidade
+ * (?storeId=) e, com ?promotions=1, só quem aceitou receber promoções.
+ */
+export const exportQuerySchema = z.preprocess(
+  (v) => ({ type: 'all', ...(v as Record<string, unknown>) }),
+  segmentSchema.and(z.object({ storeId: z.string().uuid().optional(), promotions: z.literal('1').optional() })),
+);
+export type ExportQuery = { storeId?: string; promotions?: '1' } & z.infer<typeof segmentSchema>;
 export const staffReportQuerySchema = z.object({ from: z.string().date().optional(), to: z.string().date().optional() });
 
 /** Lançamentos por telefone acima de N vezes a média da equipe chamam atenção (antifraude). */
@@ -135,7 +147,7 @@ export class ReportsService {
       FROM memberships m
       JOIN customers c ON c.id = m.customer_id
       WHERE m.tenant_id = ${ctx.tenantId}::uuid AND c.status = 'ACTIVE' AND c.birth_date IS NOT NULL
-        AND EXTRACT(MONTH FROM c.birth_date) = ${month}
+        AND EXTRACT(MONTH FROM c.birth_date) = ${month} ${storeWhere(ctx.tenantId, q.storeId)}
       ORDER BY c.id, m.last_visit_at DESC NULLS LAST`;
     const [[{ total }], rows] = await Promise.all([
       this.prisma.$queryRaw<{ total: bigint }[]>`SELECT COUNT(*) AS total FROM (${base}) b`,
@@ -165,7 +177,17 @@ export class ReportsService {
   async inactive(ctx: AdminCtx, q: z.infer<typeof inactiveQuerySchema>) {
     await this.require(ctx, 'reports');
     const before = new Date(Date.now() - q.days * 86_400_000);
-    const where: Prisma.MembershipWhereInput = { tenantId: ctx.tenantId, lastVisitAt: { lt: before }, customer: { status: 'ACTIVE' } };
+    const where: Prisma.MembershipWhereInput = {
+      tenantId: ctx.tenantId,
+      lastVisitAt: { lt: before },
+      customer: {
+        status: 'ACTIVE',
+        // Cliente da unidade: cadastro nela ou algum lançamento nela, em qualquer cartão do estabelecimento.
+        ...(q.storeId
+          ? { memberships: { some: { tenantId: ctx.tenantId, OR: [{ signupStoreId: q.storeId }, { ledgerEntries: { some: { storeId: q.storeId } } }] } } }
+          : {}),
+      },
+    };
     const [total, rows] = await Promise.all([
       this.prisma.membership.count({ where }),
       this.prisma.membership.findMany({
@@ -252,13 +274,30 @@ export class ReportsService {
    * CSV com os clientes do estabelecimento que aceitaram os Termos de Uso com o compartilhamento do
    * cadastro (TERMS_DATA_SHARING_SINCE). Quem só aceitou uma versão antiga fica de fora até aceitar a atual.
    * A coluna "Aceita promoções" diz para quem dá para mandar ofertas. Fica no log quem exportou e quantas linhas.
+   * Os filtros são os públicos da notificação (aniversariantes do mês, inativos há N dias), a unidade e
+   * "só quem aceita promoções"; uma linha por cartão, como sem filtro.
    */
-  async exportCustomers(ctx: AdminCtx) {
+  async exportCustomers(ctx: AdminCtx, q: ExportQuery = { type: 'all' }) {
     await this.require(ctx, 'customerExport');
+    const { storeId, promotions, ...segment } = q;
+    const filtered = segment.type !== 'all' || !!storeId || !!promotions;
+    const ids = filtered
+      ? (
+          await this.prisma.$queryRaw<{ id: string }[]>`
+            SELECT m.id FROM memberships m
+            JOIN customers c ON c.id = m.customer_id AND c.status = 'ACTIVE'
+            WHERE m.tenant_id = ${ctx.tenantId}::uuid ${segmentWhere(segment)} ${storeWhere(ctx.tenantId, storeId)}
+              ${promotions ? Prisma.sql`AND m.marketing_consent = true` : Prisma.empty}`
+        ).map((r) => r.id)
+      : null;
     const [tenant, rows] = await Promise.all([
       this.prisma.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId }, select: { slug: true } }),
       this.prisma.membership.findMany({
-        where: { tenantId: ctx.tenantId, customer: { status: 'ACTIVE', termsVersion: { gte: TERMS_DATA_SHARING_SINCE } } },
+        where: {
+          tenantId: ctx.tenantId,
+          customer: { status: 'ACTIVE', termsVersion: { gte: TERMS_DATA_SHARING_SINCE } },
+          ...(ids ? { id: { in: ids } } : {}),
+        },
         orderBy: [{ customer: { name: 'asc' } }, { program: { name: 'asc' } }],
         include: { customer: { select: { name: true, phoneE164: true, email: true, birthDate: true } }, program: { select: { name: true } } },
       }),
@@ -290,10 +329,12 @@ export class ReportsService {
         date(m.createdAt),
       ].map(csvCell),
     );
-    this.log.log(`Exportação de clientes: tenant=${ctx.tenantId} staff=${ctx.staffUserId} linhas=${rows.length}`);
+    const filter = [segmentKey(segment), storeId ? `store:${storeId}` : null, promotions ? 'promotions' : null].filter(Boolean).join(',');
+    this.log.log(`Exportação de clientes: tenant=${ctx.tenantId} staff=${ctx.staffUserId} filtro=${filter} linhas=${rows.length}`);
     // BOM para o Excel reconhecer UTF-8; ";" é o separador que o Excel em português espera.
     const csv = '﻿' + [header.map(csvCell), ...lines].map((l) => l.join(';')).join('\r\n') + '\r\n';
-    return { csv, filename: `clientes-${tenant.slug}-${new Date().toISOString().slice(0, 10)}.csv` };
+    const suffix = segment.type === 'birthdays' ? `-aniversariantes-${String(segment.month).padStart(2, '0')}` : segment.type === 'inactive' ? `-inativos-${segment.days}d` : '';
+    return { csv, filename: `clientes-${tenant.slug}${suffix}-${new Date().toISOString().slice(0, 10)}.csv` };
   }
 }
 

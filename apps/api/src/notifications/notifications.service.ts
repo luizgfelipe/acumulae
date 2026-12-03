@@ -18,7 +18,7 @@ export const notificationsQuerySchema = z.object({
 
 /**
  * Para quem vai a notificação do estabelecimento. Sempre só quem aceitou promoções; os filtros
- * (aniversariantes do mês, inativos há N dias) são os mesmos dos relatórios e exigem o plano com relatórios.
+ * (aniversariantes do mês, inativos há N dias) exigem o plano com relatórios e valem também para a exportação de clientes.
  */
 export const segmentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('all') }),
@@ -46,7 +46,7 @@ export function segmentKey(s: Segment) {
 }
 
 /** Condição extra do filtro sobre memberships (m) e customers (c). */
-function segmentWhere(s: Segment, now = new Date()): Prisma.Sql {
+export function segmentWhere(s: Segment, now = new Date()): Prisma.Sql {
   if (s.type === 'birthdays') return Prisma.sql`AND c.birth_date IS NOT NULL AND EXTRACT(MONTH FROM c.birth_date) = ${s.month}`;
   if (s.type === 'inactive') return Prisma.sql`AND m.last_visit_at < ${new Date(now.getTime() - s.days * 86_400_000)}`;
   return Prisma.empty;
@@ -56,7 +56,7 @@ function segmentWhere(s: Segment, now = new Date()): Prisma.Sql {
  * Clientes da unidade: os que têm, em algum cartão do estabelecimento, a unidade de cadastro ou um lançamento
  * nela. Quem frequenta duas unidades é das duas.
  */
-function storeWhere(tenantId: string, storeId: string | null | undefined): Prisma.Sql {
+export function storeWhere(tenantId: string, storeId: string | null | undefined): Prisma.Sql {
   if (!storeId) return Prisma.empty;
   return Prisma.sql`AND m.customer_id IN (
     SELECT m2.customer_id FROM memberships m2

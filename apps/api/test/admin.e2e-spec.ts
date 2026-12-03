@@ -655,6 +655,47 @@ describe('Relatórios e exportação (Profissional)', () => {
     expect(lines.find((l) => l.includes('Sem Consentimento'))).toContain(';Não;');
     expect(body).not.toContain('Termos Antigos');
   });
+
+  it('CSV filtrado por aniversariantes, inativos, unidade e só quem aceita promoções', async () => {
+    const { t, pos } = await setup({ plan: 'PROFISSIONAL' });
+    const csv = async (query: Record<string, string | number>) =>
+      (
+        await pos.get('/api/admin/customers/export.csv').query(query).buffer(true).parse((res, cb) => {
+          let data = '';
+          res.setEncoding('utf8');
+          res.on('data', (c: string) => (data += c));
+          res.on('end', () => cb(null, data));
+        }).expect(200)
+      );
+    const names = (body: string) => body.trim().split('\r\n').slice(1).map((l) => l.split(';')[0]).sort();
+
+    await member(pos, { name: 'Ana Maio', birthDate: '1990-05-20', consent: true });
+    await member(pos, { name: 'Bia Maio', birthDate: '1985-05-05', consent: false });
+    const old = await member(pos, { name: 'Caio Sumido', birthDate: '1990-06-01', consent: true });
+    await prisma.membership.updateMany({ where: { tenantId: t.tenantId, customerId: old.id }, data: { lastVisitAt: new Date(Date.now() - 45 * 86_400_000) } });
+
+    const may = await csv({ type: 'birthdays', month: 5 });
+    expect(names(may.body as string)).toEqual(['Ana Maio', 'Bia Maio']);
+    expect(may.headers['content-disposition']).toContain('-aniversariantes-05-');
+    expect(names((await csv({ type: 'birthdays', month: 5, promotions: 1 })).body as string)).toEqual(['Ana Maio']);
+    const inactive = await csv({ type: 'inactive', days: 30 });
+    expect(names(inactive.body as string)).toEqual(['Caio Sumido']);
+    expect(inactive.headers['content-disposition']).toContain('-inativos-30d-');
+    expect(names((await csv({ promotions: 1 })).body as string)).toEqual(['Ana Maio', 'Caio Sumido']);
+
+    // Unidade: todos entraram pela única unidade; uma unidade de outro estabelecimento não traz ninguém.
+    const storeId = (await prisma.store.findFirstOrThrow({ where: { tenantId: t.tenantId } })).id;
+    expect(names((await csv({ storeId })).body as string)).toHaveLength(3);
+    const other = await setup({ plan: 'PROFISSIONAL' });
+    const otherStore = (await prisma.store.findFirstOrThrow({ where: { tenantId: other.t.tenantId } })).id;
+    expect(names((await csv({ storeId: otherStore })).body as string)).toEqual([]);
+    expect((await pos.get('/api/admin/reports/birthdays').query({ month: 5, storeId }).expect(200)).body.total).toBe(2);
+    expect((await pos.get('/api/admin/reports/birthdays').query({ month: 5, storeId: otherStore }).expect(200)).body.total).toBe(0);
+    expect((await pos.get('/api/admin/reports/inactive').query({ days: 30, storeId }).expect(200)).body.total).toBe(1);
+    expect((await pos.get('/api/admin/reports/inactive').query({ days: 30, storeId: otherStore }).expect(200)).body.total).toBe(0);
+
+    await pos.get('/api/admin/customers/export.csv').query({ type: 'inactive', days: 45 }).expect(400);
+  });
 });
 
 describe('Painel consolidado da rede (plano Rede)', () => {

@@ -22,7 +22,7 @@ import {
   storeUpdateSchema,
 } from './admin.service';
 import { ProgramsService, programCreateSchema, programInputSchema } from './programs.service';
-import { ReportsService, birthdaysQuerySchema, inactiveQuerySchema, staffReportQuerySchema } from './reports.service';
+import { ExportQuery, ReportsService, birthdaysQuerySchema, exportQuerySchema, inactiveQuerySchema, staffReportQuerySchema } from './reports.service';
 
 function ctxOf(s: TenantStaff): AdminCtx {
   return { tenantId: s.context.tenantId, staffUserId: s.userId, membershipId: s.context.membershipId };
@@ -143,8 +143,8 @@ export class AdminController {
   }
 
   @Get('customers/export.csv')
-  async exportCustomers(@CurrentStaff() s: TenantStaff, @Res() res: Response) {
-    const { csv, filename } = await this.reports.exportCustomers(ctxOf(s));
+  async exportCustomers(@CurrentStaff() s: TenantStaff, @Query(new ZodPipe(exportQuerySchema)) q: ExportQuery, @Res() res: Response) {
+    const { csv, filename } = await this.reports.exportCustomers(ctxOf(s), q);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Cache-Control', 'no-store');
