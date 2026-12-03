@@ -1,6 +1,6 @@
 import { tr } from '@/lib/region';
 
-/** Notificações que o estabelecimento manda aos clientes (painel → Notificações e Relatórios). */
+/** Notificações que o estabelecimento manda aos clientes (painel → Notificações). */
 
 export const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 

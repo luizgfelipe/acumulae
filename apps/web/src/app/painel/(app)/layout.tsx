@@ -17,13 +17,12 @@ import { useLoad } from '@/lib/use-load';
  * `feature`: recurso do plano; sem ele o item aparece com cadeado e a tela explica como liberar.
  * `hideWithout`: some do menu quando o plano não tem o recurso (ex.: Rede, que só faz sentido com várias unidades).
  */
-const NAV: Array<{ href: string; label: string; feature?: 'reports' | 'networkDashboard'; hideWithout?: boolean }> = [
+const NAV: Array<{ href: string; label: string; feature?: 'networkDashboard'; hideWithout?: boolean }> = [
   { href: '/painel', label: 'Indicadores' },
   { href: '/painel/qr', label: 'QR do balcão' },
   { href: '/painel/clientes', label: 'Clientes' },
   { href: '/painel/movimentacoes', label: tr('Movimentações', 'Movimentos') },
   { href: '/painel/notificacoes', label: 'Notificações' },
-  { href: '/painel/relatorios', label: 'Relatórios', feature: 'reports' },
   { href: '/painel/rede', label: 'Rede', feature: 'networkDashboard', hideWithout: true },
   { href: '/painel/programas', label: 'Programas' },
   { href: '/painel/perfil', label: 'Perfil' },

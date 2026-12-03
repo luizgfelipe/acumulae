@@ -121,7 +121,7 @@ export default function PlanPage() {
               </Feature>
               <Feature on={plan.features.cardCustomization}>Cor secundária e modelos de cartão</Feature>
               <Feature on={plan.features.customStampImage}>{tr('Imagem própria no selo', 'Imagem própria no carimbo')}</Feature>
-              <Feature on={plan.features.reports}>Relatórios de aniversariantes, inativos e por funcionário, com envio de notificação para os filtrados</Feature>
+              <Feature on={plan.features.reports}>Notificação só para aniversariantes ou inativos e relatório por funcionário</Feature>
               <Feature on={plan.features.customerExport}>Exportar clientes (CSV)</Feature>
               <Feature on={plan.features.networkDashboard}>Painel consolidado da rede</Feature>
             </ul>

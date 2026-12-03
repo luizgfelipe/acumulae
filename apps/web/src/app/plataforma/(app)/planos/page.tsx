@@ -14,7 +14,7 @@ const CODE = /^[A-Z0-9_]{2,40}$/;
 const FEATURES: Array<[keyof Pick<Plan, 'cardCustomization' | 'customStampImage' | 'reports' | 'customerExport' | 'networkDashboard'>, string]> = [
   ['cardCustomization', 'Cor secundária e modelos do cartão'],
   ['customStampImage', 'Imagem própria no selo'],
-  ['reports', 'Relatórios'],
+  ['reports', 'Notificação por filtro e relatório por funcionário'],
   ['customerExport', 'Exportar clientes'],
   ['networkDashboard', 'Painel da rede'],
 ];

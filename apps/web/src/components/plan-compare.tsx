@@ -64,10 +64,10 @@ const ROWS: Row[] = [
   { label: tr('Imagem própria no selo', 'Imagem própria no carimbo'), value: (p) => p.features.customStampImage, rank: (p) => +p.features.customStampImage },
   { label: 'Cor secundária e modelos de cartão', value: (p) => p.features.cardCustomization, rank: (p) => +p.features.cardCustomization },
   {
-    label: 'Relatórios (aniversariantes, inativos, funcionários)',
+    label: 'Notificação por filtro e relatório por funcionário',
     value: (p) => p.features.reports,
     rank: (p) => +p.features.reports,
-    hint: (p) => (p.features.reports ? 'Com envio de notificação para os filtrados' : null),
+    hint: (p) => (p.features.reports ? 'Aniversariantes do mês e inativos' : null),
   },
   { label: 'Exportar clientes (CSV)', value: (p) => p.features.customerExport, rank: (p) => +p.features.customerExport },
   { label: 'Painel consolidado da rede', value: (p) => p.features.networkDashboard, rank: (p) => +p.features.networkDashboard },
