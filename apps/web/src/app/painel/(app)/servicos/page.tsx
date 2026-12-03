@@ -1,14 +1,23 @@
 'use client';
 
-import { Check, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { usePanel } from '@/components/panel-context';
-import { Badge, Card } from '@/components/ui';
+import { Badge, Button, Card, Modal } from '@/components/ui';
 import { WhatsAppIcon } from '@/components/whatsapp-icon';
 import { SALES_WHATSAPP, salesContactUrl } from '@/lib/contact';
 import { tr } from '@/lib/region';
 import { UPCOMING_SERVICES } from '@/lib/services';
 
 export default function ServicesPage() {
+  // Serviço aberto no modal. O resumo de Indicadores chega com o serviço no endereço (/painel/servicos#catalogo).
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  useEffect(() => {
+    const key = window.location.hash.slice(1);
+    if (UPCOMING_SERVICES.some((s) => s.key === key)) setOpenKey(key);
+  }, []);
+  const open = UPCOMING_SERVICES.find((s) => s.key === openKey);
+
   const tenantName = usePanel().me.context?.tenantName ?? '';
   const from = tenantName ? `Sou do ${tenantName}` : 'Uso o Acumulaê';
   const link = (subject: string, wish: string) => salesContactUrl(subject, `Olá! ${from} e ${wish}`);
@@ -34,52 +43,78 @@ export default function ServicesPage() {
         <ul className="mt-5 flex flex-wrap gap-2">
           {UPCOMING_SERVICES.map((s) => (
             <li key={s.key}>
-              <a
-                href={`#${s.key}`}
+              <button
+                type="button"
+                onClick={() => setOpenKey(s.key)}
                 className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-sm font-medium transition-colors hover:bg-white/25"
               >
                 <s.icon className="h-4 w-4" aria-hidden />
                 {s.title}
-              </a>
+              </button>
             </li>
           ))}
         </ul>
       </section>
 
-      {/* Serviços */}
-      <div className="grid gap-4 xl:grid-cols-2">
+      {/* Serviços: cards resumidos; os detalhes abrem no modal. */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {UPCOMING_SERVICES.map((s) => (
-          <Card key={s.key} className="flex flex-col p-0 xl:last:odd:col-span-2">
-            <div id={s.key} className="flex flex-1 scroll-mt-20 flex-col p-5 sm:p-6">
-              <div className="flex items-start justify-between gap-3">
-                <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${s.tone}`}>
-                  <s.icon className="h-6 w-6" aria-hidden />
-                </span>
-                <Badge color="amber">Em breve</Badge>
-              </div>
-              <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-stone-500">{s.title}</p>
-              <h2 className="mt-1 text-xl font-bold leading-snug text-stone-900">{s.headline}</h2>
-              <p className="mt-2 text-sm text-stone-600">{s.text}</p>
-              <ul className="mt-4 space-y-2 text-sm text-stone-800">
-                {s.points.map((p) => (
-                  <li key={p} className="flex gap-2">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" strokeWidth={3} aria-hidden />
-                    <span>{p}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-4 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
-                <span className="font-semibold text-stone-800">Ideal para:</span> {s.fit}
-              </p>
+          <button
+            key={s.key}
+            type="button"
+            onClick={() => setOpenKey(s.key)}
+            aria-haspopup="dialog"
+            className="group flex flex-col rounded-2xl border border-stone-200 bg-white p-5 text-left shadow-sm outline-none transition duration-200 ease-out hover:-translate-y-1 hover:border-brand-300 hover:shadow-lg hover:shadow-stone-900/10 focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-100 motion-safe:active:translate-y-0 motion-safe:active:scale-[0.99]"
+          >
+            <div className="flex w-full items-start justify-between gap-3">
+              <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl transition-transform duration-200 group-hover:scale-110 ${s.tone}`}>
+                <s.icon className="h-6 w-6" aria-hidden />
+              </span>
+              <Badge color="amber">Em breve</Badge>
             </div>
-            <div className="border-t border-stone-100 p-4 sm:px-6">
-              <ContactLink href={link(`Interesse: ${s.title}`, `tenho interesse em: ${s.title}.`)} className="w-full">
-                Tenho interesse
-              </ContactLink>
-            </div>
-          </Card>
+            <h2 className="mt-4 text-lg font-bold leading-snug text-stone-900">{s.title}</h2>
+            <p className="mt-1 flex-1 text-sm text-stone-600">{s.short}</p>
+            <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
+              Ver detalhes
+              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden />
+            </span>
+          </button>
         ))}
       </div>
+
+      <Modal open={!!open} onClose={() => setOpenKey(null)} title={open?.title ?? ''}>
+        {open && (
+          <div className="-mt-2">
+            <div className="flex items-center gap-3">
+              <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${open.tone}`}>
+                <open.icon className="h-6 w-6" aria-hidden />
+              </span>
+              <Badge color="amber">Em breve</Badge>
+            </div>
+            <h3 className="mt-4 text-xl font-bold leading-snug text-stone-900">{open.headline}</h3>
+            <p className="mt-2 text-sm text-stone-600">{open.text}</p>
+            <ul className="mt-4 space-y-2 text-sm text-stone-800">
+              {open.points.map((p) => (
+                <li key={p} className="flex gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" strokeWidth={3} aria-hidden />
+                  <span>{p}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
+              <span className="font-semibold text-stone-800">Ideal para:</span> {open.fit}
+            </p>
+            <div className="mt-5 grid gap-2">
+              <ContactLink href={link(`Interesse: ${open.title}`, `tenho interesse em: ${open.title}.`)} className="w-full">
+                Tenho interesse
+              </ContactLink>
+              <Button variant="ghost" onClick={() => setOpenKey(null)}>
+                Fechar
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Como funciona */}
       <Card>
