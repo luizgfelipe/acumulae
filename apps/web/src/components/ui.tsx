@@ -416,10 +416,77 @@ export function Spinner({ className }: { className?: string }) {
   );
 }
 
-export function FullPageSpinner() {
+/** Depois de quanto tempo carregando aparece o aviso de demora, e quanto a camada espera para não piscar. */
+const SLOW_AFTER_MS = 8_000;
+const OVERLAY_DELAY_MS = 300;
+
+/** Vira true quando `active` está ligado há pelo menos `ms`; volta a false assim que desliga. */
+function useAfter(active: boolean, ms: number) {
+  const [passed, setPassed] = useState(false);
+  useEffect(() => {
+    if (!active) return setPassed(false);
+    const t = setTimeout(() => setPassed(true), ms);
+    return () => clearTimeout(t);
+  }, [active, ms]);
+  return active && passed;
+}
+
+/** Roda de carregando com o aviso de demora embaixo. */
+function LoadingMark({ slow }: { slow: boolean }) {
   return (
-    <div className="flex min-h-[60vh] items-center justify-center text-brand-600">
+    <div role="status" className="flex flex-col items-center gap-3 text-brand-600">
       <Spinner className="h-8 w-8" />
+      <span className="sr-only">{tr('Carregando', 'A carregar')}</span>
+      {slow && <p className="text-sm text-stone-600">{tr('Está demorando mais que o normal…', 'Está a demorar mais do que o normal…')}</p>}
+    </div>
+  );
+}
+
+/** Primeira abertura de uma tela: ainda não há conteúdo, só o carregando no centro. */
+export function FullPageSpinner() {
+  const slow = useAfter(true, SLOW_AFTER_MS);
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center">
+      <LoadingMark slow={slow} />
+    </div>
+  );
+}
+
+/**
+ * Camada opaca sobre um conteúdo que já está na tela, enquanto ele é atualizado (filtro trocado, página seguinte).
+ * Cobre só os filhos, nunca o menu, e o conteúdo fica sem clique até a resposta chegar. Só aparece se a espera
+ * passar de um instante, para não piscar. Quem usa trata o erro: a chamada tem tempo máximo (ver `api`).
+ */
+export function LoadingOverlay({ loading, className, children }: { loading: boolean; className?: string; children: ReactNode }) {
+  const shown = useAfter(loading, OVERLAY_DELAY_MS);
+  const slow = useAfter(loading, SLOW_AFTER_MS);
+  return (
+    <div className={cx('relative', className)} aria-busy={loading}>
+      <div inert={shown} className={cx('transition-opacity duration-150', shown && 'opacity-40')}>
+        {children}
+      </div>
+      {shown && (
+        <div className="absolute inset-0 z-10 rounded-2xl bg-canvas/40">
+          {/* Fica no meio da parte visível, mesmo quando o conteúdo é mais alto que a tela. */}
+          <div className="sticky top-[35vh] flex justify-center py-6">
+            <div className="rounded-2xl border border-stone-200 bg-surface px-6 py-5 shadow-lg shadow-black/10">
+              <LoadingMark slow={slow} />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Erro ao carregar, com o botão para tentar de novo. */
+export function LoadError({ message, onRetry, retrying }: { message: string; onRetry: () => void; retrying?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+      <span>{message}</span>
+      <Button size="sm" variant="secondary" loading={retrying} onClick={onRetry}>
+        Tentar de novo
+      </Button>
     </div>
   );
 }
