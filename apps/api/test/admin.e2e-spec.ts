@@ -2,6 +2,7 @@
  * Painel do gestor (seção 7.3): indicadores, clientes, movimentações, funcionários, unidades e identidade visual.
  */
 import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { LoginRateLimiter } from '../src/auth/rate-limiter.service';
 import { CepService } from '../src/cep/cep.service';
@@ -114,6 +115,70 @@ describe('Indicadores de retorno (Profissional)', () => {
     expect(r.series[5]).toMatchObject({ redeemed: 1 });
     // Cartões completados em 20 e em 10 dias: mediana 15. Um resgate, 5 dias depois de liberada.
     expect(r).toMatchObject({ daysToComplete: 15, daysToRedeem: 5, unlocked: 2, redeemedOfUnlocked: 1 });
+  });
+
+  it('clientes em risco: quem passou do dobro do próprio intervalo habitual', async () => {
+    const { pos } = await setup({ plan: 'PROFISSIONAL' });
+    /** Cliente com uma visita em cada um dos dias (dias atrás). */
+    const visitor = async (name: string, ago: number[]) => {
+      const c = await customerAgent(app, { name });
+      const ref = (await resolveQr(pos, await personalQr(c.agent))).customerRef;
+      for (const d of ago) {
+        const e = await credit(pos, ref, 1).expect(201);
+        await prisma.ledgerEntry.update({ where: { id: e.body.entryId }, data: { createdAt: daysAgo(d) } });
+      }
+      return c;
+    };
+    await visitor('Sumida', [60, 50, 40]); // vinha de 10 em 10 dias e não aparece há 40
+    await visitor('Em Dia', [20, 10, 0]); // no ritmo dela
+    await visitor('Poucas Visitas', [90, 80]); // só 2 visitas: sem intervalo habitual confiável
+    await visitor('Perdida', [300, 290, 280]); // passou de 180 dias: já é inativa, não "em risco"
+
+    const r = (await pos.get('/api/admin/insights').expect(200)).body.atRisk;
+    expect(r.total).toBe(1);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toMatchObject({ name: 'Sumida', visits: 3, usualDays: 10, daysSince: 40 });
+    await pos.get(`/api/admin/customers/${r.items[0].membershipId}`).expect(200);
+  });
+
+  it('efeito das notificações: quem recebeu e veio nos 7 dias seguintes', async () => {
+    const { pos } = await setup({ plan: 'PROFISSIONAL' });
+    const member = async () => {
+      const c = await customerAgent(app);
+      const ref = (await resolveQr(pos, await personalQr(c.agent))).customerRef;
+      await credit(pos, ref, 1).expect(201);
+      const cards = await c.agent.get('/api/me/memberships').expect(200);
+      await c.agent.patch(`/api/me/memberships/${cards.body[0].membershipId}/consent`).send({ marketingConsent: true }).expect(200);
+      return c;
+    };
+    const came = await member();
+    await member(); // recebeu e não voltou
+    expect((await pos.get('/api/admin/insights').expect(200)).body.announcements).toEqual({ windowDays: 7, items: [] });
+
+    const sent = await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Terça em dobro', body: 'Só hoje!' }).expect(201);
+    expect(sent.body.recipients).toBe(2);
+    await credit(pos, (await resolveQr(pos, await personalQr(came.agent))).customerRef, 1).expect(201);
+
+    const a = (await pos.get('/api/admin/insights').expect(200)).body.announcements;
+    expect(a.items).toHaveLength(1);
+    expect(a.items[0]).toMatchObject({ title: 'Terça em dobro', recipients: 2, came: 1, closed: false });
+  });
+
+  it('programa por valor: compras e valor por mês; sem programa por valor não há o bloco', async () => {
+    const semValor = await setup({ plan: 'PROFISSIONAL' });
+    expect((await semValor.pos.get('/api/admin/insights').expect(200)).body.spend).toBeNull();
+
+    const { pos } = await setup({ plan: 'PROFISSIONAL', program: { kind: 'VALOR', stampValueCents: 1000 } });
+    const ref = (await resolveQr(pos, await personalQr((await customerAgent(app)).agent))).customerRef;
+    const buy = (amountCents: number) => pos.post('/api/pos/credits').set('Idempotency-Key', randomUUID()).send({ customerRef: ref, amountCents });
+    await buy(1500).expect(201);
+    await buy(2500).expect(201);
+    const wrong = await buy(9000).expect(201);
+    await pos.post(`/api/admin/ledger/${wrong.body.entryId}/reverse`).send({ reason: 'Erro' }).expect(200);
+
+    const spend = (await pos.get('/api/admin/insights').expect(200)).body.spend;
+    expect(spend).toHaveLength(6);
+    expect(spend[5]).toEqual({ month: monthSp(new Date()), amountCents: 4000, purchases: 2 });
   });
 
   it('novos x recorrentes por mês e intervalo entre visitas, com visita = um dia por cliente e sem os estornados', async () => {

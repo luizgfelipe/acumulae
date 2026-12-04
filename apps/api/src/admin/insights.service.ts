@@ -52,6 +52,20 @@ const INTERVAL_BUCKETS: Array<{ from: number; to: number | null }> = [
   { from: 181, to: null },
 ];
 
+/** Efeito das notificações: janela, em dias, para contar quem veio depois de receber; e quantas aparecem. */
+const ANNOUNCEMENT_WINDOW_DAYS = 7;
+const ANNOUNCEMENTS_SHOWN = 8;
+
+/**
+ * Cliente em risco: pelo menos RISK_MIN_VISITS visitas e sem aparecer há mais de RISK_FACTOR × o intervalo habitual
+ * dele (mediana), com piso de RISK_MIN_DAYS. Depois de RISK_MAX_DAYS deixa de ser "em risco": já é cliente inativo.
+ */
+const RISK_MIN_VISITS = 3;
+const RISK_FACTOR = 2;
+const RISK_MIN_DAYS = 7;
+const RISK_MAX_DAYS = 180;
+const RISK_SHOWN = 8;
+
 /** "AAAA-MM" + n meses. */
 export function shiftMonth(month: string, n: number): string {
   const [y, m] = month.split('-').map(Number);
@@ -201,8 +215,49 @@ export class InsightsService {
         FROM r`,
     ]);
 
-    // Só fecha a conta de "voltou em N dias" o mês em que todos já tiveram N dias para voltar.
     const today = localDay();
+    const notReversed = Prisma.sql`NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses_entry_id = e.id)`;
+    const [valuePrograms, spendRows, announcementRows, riskRows] = await Promise.all([
+      this.prisma.loyaltyProgram.count({ where: { tenantId: t, kind: 'VALOR' } }),
+      // Programa por valor: compras (créditos com valor, não estornados) por mês.
+      this.prisma.$queryRaw<{ month: string; amount: bigint; purchases: bigint }[]>`
+        SELECT to_char(e.created_at AT TIME ZONE ${tz}::text, 'YYYY-MM') AS month, SUM(e.amount_cents) AS amount, COUNT(*) AS purchases
+        FROM ledger_entries e
+        WHERE e.tenant_id = ${t}::uuid AND e.type = 'CREDITO' AND e.amount_cents IS NOT NULL AND e.created_at >= ${firstStart} AND ${notReversed}
+        GROUP BY 1`,
+      // Dos clientes que receberam cada notificação, quantos tiveram um lançamento nos 7 dias seguintes.
+      this.prisma.$queryRaw<{ id: string; title: string; createdAt: Date; recipients: number; came: bigint }[]>`
+        SELECT a.id, a.title, a.created_at AS "createdAt", a.recipients,
+          (SELECT COUNT(DISTINCT n.customer_id) FROM notifications n
+            WHERE n.announcement_id = a.id AND EXISTS (
+              SELECT 1 FROM ledger_entries e JOIN memberships m ON m.id = e.membership_id
+              WHERE e.tenant_id = a.tenant_id AND m.customer_id = n.customer_id AND e.type = 'CREDITO'
+                AND e.created_at > a.created_at AND e.created_at <= a.created_at + interval '${Prisma.raw(String(ANNOUNCEMENT_WINDOW_DAYS))} days'
+                AND ${notReversed})) AS came
+        FROM announcements a
+        WHERE a.tenant_id = ${t}::uuid AND a.created_at >= ${firstStart}
+        ORDER BY a.created_at DESC
+        LIMIT ${ANNOUNCEMENTS_SHOWN}`,
+      // Em risco: já veio pelo menos 3 vezes e está há mais que o dobro do próprio intervalo habitual sem aparecer.
+      this.prisma.$queryRaw<{ total: bigint; customerId: string; membershipId: string; name: string; visits: bigint; usual: number; since: number; lastDay: Date }[]>`
+        WITH v AS (${visits}),
+        g AS (SELECT customer_id, day, day - LAG(day) OVER (PARTITION BY customer_id ORDER BY day) AS gap FROM v),
+        st AS (
+          SELECT customer_id, MAX(day) AS last_day, COUNT(*) AS visits, percentile_cont(0.5) WITHIN GROUP (ORDER BY gap) AS usual
+          FROM g GROUP BY 1 HAVING COUNT(*) >= ${RISK_MIN_VISITS}
+        )
+        SELECT COUNT(*) OVER () AS total, c.id AS "customerId", c.name, st.visits, st.usual, (${today}::date - st.last_day) AS since, st.last_day AS "lastDay",
+          (SELECT m.id FROM memberships m WHERE m.tenant_id = ${t}::uuid AND m.customer_id = c.id ORDER BY m.last_visit_at DESC NULLS LAST LIMIT 1) AS "membershipId"
+        FROM st JOIN customers c ON c.id = st.customer_id AND c.status = 'ACTIVE'
+        WHERE (${today}::date - st.last_day) > GREATEST(${RISK_FACTOR} * st.usual, ${RISK_MIN_DAYS})
+          AND (${today}::date - st.last_day) <= ${RISK_MAX_DAYS}
+        ORDER BY st.visits DESC, st.last_day DESC, c.id
+        LIMIT ${RISK_SHOWN}`,
+    ]);
+    const spendBy = new Map(spendRows.map((r) => [r.month, r]));
+    const windowMs = ANNOUNCEMENT_WINDOW_DAYS * 86_400_000;
+
+    // Só fecha a conta de "voltou em N dias" o mês em que todos já tiveram N dias para voltar.
     const closed = (m: string, days: number) => addDays(`${shiftMonth(m, 1)}-01`, days - 1) < today;
     const cohortBy = new Map(cohortRows.map((r) => [r.month, r]));
     const unlockedBy = new Map(unlockedRows.map((r) => [r.month, Number(r.n)]));
@@ -278,6 +333,37 @@ export class InsightsService {
       },
       /** Visitas por dia da semana (1 = segunda … 7 = domingo) e hora, no período dos gráficos. Só as combinações com visita. */
       heatmap: heat.map((h) => ({ weekday: h.weekday, hour: h.hour, visits: Number(h.visits) })),
+      /** Compras do programa por valor, por mês; null = o estabelecimento não tem programa por valor. */
+      spend: valuePrograms
+        ? monthKeys.map((m) => ({ month: m, amountCents: Number(spendBy.get(m)?.amount ?? 0), purchases: Number(spendBy.get(m)?.purchases ?? 0) }))
+        : null,
+      /**
+       * Últimas notificações do período: dos que receberam, quantos vieram nos dias seguintes (`windowDays`).
+       * `closed` = a janela já passou. Vir depois do aviso não prova que foi por causa dele.
+       */
+      announcements: {
+        windowDays: ANNOUNCEMENT_WINDOW_DAYS,
+        items: announcementRows.map((a) => ({
+          id: a.id,
+          title: a.title,
+          sentAt: a.createdAt,
+          recipients: a.recipients,
+          came: Number(a.came),
+          closed: a.createdAt.getTime() + windowMs <= Date.now(),
+        })),
+      },
+      /** Clientes que passaram do dobro do próprio intervalo habitual (os de mais visitas primeiro; `total` conta todos). */
+      atRisk: {
+        total: Number(riskRows[0]?.total ?? 0),
+        maxDays: RISK_MAX_DAYS,
+        items: riskRows.map((r) => ({
+          membershipId: r.membershipId,
+          name: r.name,
+          visits: Number(r.visits),
+          usualDays: Math.round(Number(r.usual)),
+          daysSince: Number(r.since),
+        })),
+      },
     };
   }
 }
