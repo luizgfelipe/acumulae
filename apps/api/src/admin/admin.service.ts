@@ -5,7 +5,7 @@ import { addressData, addressInputSchema, addressView } from '../common/address'
 import { config } from '../common/config';
 import { badRequest, conflict, notFound } from '../common/errors';
 import { maskPhone, normalizePhone } from '../common/phone';
-import { BRANDING_SELECT, brandStyle, cardStyleSchema, logoDataUrlSchema, logoUrlOf, parseLogo, stampImageDataUrlSchema } from '../common/branding';
+import { BRANDING_SELECT, brandStyle, cardStyleSchema, isBaseCardStyle, logoDataUrlSchema, logoUrlOf, parseLogo, stampImageDataUrlSchema } from '../common/branding';
 import {
   activeStores,
   EffectivePlan,
@@ -158,17 +158,12 @@ export class AdminService {
   /** Cores e modelo do cartão. A versão do branding sobe para invalidar caches (RN-108). */
   async updateBranding(ctx: AdminCtx, input: z.infer<typeof brandingUpdateSchema>) {
     const plan = await this.plan(ctx.tenantId);
-    // Escolhas fora do plano vigente são recusadas; voltar ao padrão (sem secundária, Clássico) sempre pode.
+    // Escolhas fora do plano vigente são recusadas; a cor secundária e os modelos básicos valem em todos os planos.
     if (input.stampIcon && !allowedStampIcons(plan.maxStampIcons).includes(input.stampIcon)) {
       throw planFeatureError(tr('Este ícone de selo não está disponível no seu plano.', 'Este ícone de carimbo não está disponível no seu plano.'));
     }
-    if (!plan.cardCustomization && (input.secondaryColor || (input.cardStyle && input.cardStyle !== 'CLASSICO'))) {
-      throw planFeatureError(
-        tr(
-          'Cor secundária e modelos de cartão estão disponíveis a partir do plano Profissional.',
-          'A cor secundária e os modelos de cartão estão disponíveis a partir do plano Profissional.',
-        ),
-      );
+    if (!plan.cardCustomization && input.cardStyle && !isBaseCardStyle(input.cardStyle)) {
+      throw planFeatureError('Este modelo de cartão está disponível a partir do plano Profissional.');
     }
     const data = { primaryColor: input.primaryColor, secondaryColor: input.secondaryColor, cardStyle: input.cardStyle, stampIcon: input.stampIcon };
     await this.prisma.tenantBranding.upsert({

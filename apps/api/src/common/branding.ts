@@ -21,6 +21,10 @@ export const DEFAULT_PRIMARY_COLOR = '#F26419';
 
 export const cardStyleSchema = z.nativeEnum(CardStyle);
 
+/** Modelos de todos os planos. Os outros pedem `cardCustomization` (Profissional e acima). */
+export const BASE_CARD_STYLES: readonly CardStyle[] = [CardStyle.CLASSICO, CardStyle.DEGRADE, CardStyle.MOLDURA];
+export const isBaseCardStyle = (style: CardStyle) => BASE_CARD_STYLES.includes(style);
+
 type BrandingRow = {
   primaryColor: string;
   secondaryColor: string | null;
@@ -33,16 +37,17 @@ type BrandingRow = {
 /**
  * Cores, modelo do cartão e selo, com os padrões. `secondaryColor` null = a principal faz os dois papéis;
  * `stampImageUrl` presente = a imagem própria substitui o ícone.
- * Com `allow` (o que o plano vigente libera), o que não é liberado deixa de aparecer — cai para a principal,
- * o Clássico e o ✓ — mas continua guardado e volta num upgrade. Sem `allow`, devolve o que está salvo.
+ * Com `allow` (o que o plano vigente libera), o que não é liberado deixa de aparecer — o modelo extra cai para
+ * o Clássico e o selo para o ✓ — mas continua guardado e volta num upgrade. Sem `allow`, devolve o que está salvo.
+ * A cor secundária e os modelos básicos valem em todos os planos.
  */
 export function brandStyle(slug: string, b: BrandingRow | null | undefined, allow?: VisualAllowance) {
-  const custom = !allow || allow.cardCustomization;
+  const style = b?.cardStyle ?? CardStyle.CLASSICO;
   const icon = b?.stampIcon ?? DEFAULT_STAMP_ICON;
   return {
     primaryColor: b?.primaryColor ?? DEFAULT_PRIMARY_COLOR,
-    secondaryColor: custom ? (b?.secondaryColor ?? null) : null,
-    cardStyle: custom ? (b?.cardStyle ?? CardStyle.CLASSICO) : CardStyle.CLASSICO,
+    secondaryColor: b?.secondaryColor ?? null,
+    cardStyle: !allow || allow.cardCustomization || isBaseCardStyle(style) ? style : CardStyle.CLASSICO,
     stampIcon: !allow || allow.allowedStampIcons.includes(icon) ? icon : DEFAULT_STAMP_ICON,
     stampImageUrl:
       b?.stampImageMime && (!allow || allow.customStampImage) ? `/api/public/tenants/${slug}/stamp?v=${b.version}` : null,

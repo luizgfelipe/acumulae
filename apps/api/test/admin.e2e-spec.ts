@@ -550,9 +550,31 @@ describe('Identidade visual (RN-101, RN-108)', () => {
     const cleared = await pos.put('/api/admin/branding').send({ secondaryColor: null }).expect(200);
     expect(cleared.body.branding).toMatchObject({ secondaryColor: null, cardStyle: 'DEGRADE' });
 
+    // Os modelos extras valem do Profissional para cima.
+    for (const cardStyle of ['LISTRAS', 'PONTILHADO', 'BRILHO', 'NOITE', 'SUAVE']) {
+      const extra = await pos.put('/api/admin/branding').send({ cardStyle }).expect(200);
+      expect(extra.body.branding.cardStyle).toBe(cardStyle);
+    }
+
     await pos.put('/api/admin/branding').send({ secondaryColor: 'amarelo' }).expect(400);
     await pos.put('/api/admin/branding').send({ cardStyle: 'NEON' }).expect(400);
     await pos.put('/api/admin/branding').send({}).expect(400);
+  });
+
+  it('Essencial: cor secundária e os 3 modelos básicos liberados; os modelos extras, não', async () => {
+    const { t, pos } = await setup();
+    for (const cardStyle of ['DEGRADE', 'CLASSICO', 'MOLDURA']) {
+      const r = await pos.put('/api/admin/branding').send({ secondaryColor: '#FFD166', cardStyle }).expect(200);
+      expect(r.body.branding).toMatchObject({ secondaryColor: '#FFD166', cardStyle });
+    }
+    const pub = await http().get(`/api/public/tenants/${t.slug}`).expect(200);
+    expect(pub.body).toMatchObject({ secondaryColor: '#FFD166', cardStyle: 'MOLDURA' });
+
+    for (const cardStyle of ['LISTRAS', 'PONTILHADO', 'BRILHO', 'NOITE', 'SUAVE']) {
+      const blocked = await pos.put('/api/admin/branding').send({ cardStyle }).expect(403);
+      expect(blocked.body.code).toBe('PLAN_FEATURE_UNAVAILABLE');
+    }
+    expect((await pos.get('/api/admin/profile').expect(200)).body.branding.cardStyle).toBe('MOLDURA');
   });
 });
 
@@ -634,23 +656,24 @@ describe('Ícone e imagem do selo por plano', () => {
 
   it('fora do plano vigente o visual cai no padrão, mas fica guardado e volta no upgrade', async () => {
     const { t, pos } = await setup({ plan: 'PROFISSIONAL' });
-    await pos.put('/api/admin/branding').send({ stampIcon: 'fish', secondaryColor: '#FFD166', cardStyle: 'MOLDURA' }).expect(200);
+    await pos.put('/api/admin/branding').send({ stampIcon: 'fish', secondaryColor: '#FFD166', cardStyle: 'NOITE' }).expect(200);
     await pos.put('/api/admin/branding/stamp-image').send({ image: PNG }).expect(200);
 
     // Vencido: vale o Essencial.
     await platform().patch(`/api/platform/tenants/${t.tenantId}`).send({ planExpiresAt: '2020-01-01' }).expect(200);
     let pub = await http().get(`/api/public/tenants/${t.slug}`).expect(200);
-    expect(pub.body).toMatchObject({ stampIcon: 'check', secondaryColor: null, cardStyle: 'CLASSICO', stampImageUrl: null });
+    // O modelo extra cai para o Clássico; a cor secundária vale em todos os planos e continua.
+    expect(pub.body).toMatchObject({ stampIcon: 'check', secondaryColor: '#FFD166', cardStyle: 'CLASSICO', stampImageUrl: null });
     await pos.put('/api/admin/branding').send({ stampIcon: 'crown' }).expect(403);
-    const blocked = await pos.put('/api/admin/branding').send({ secondaryColor: '#000000' }).expect(403);
+    const blocked = await pos.put('/api/admin/branding').send({ cardStyle: 'LISTRAS' }).expect(403);
     expect(blocked.body.code).toBe('PLAN_FEATURE_UNAVAILABLE');
-    // Voltar ao padrão e mudar a cor principal continuam permitidos.
-    await pos.put('/api/admin/branding').send({ primaryColor: '#123456', cardStyle: 'CLASSICO' }).expect(200);
+    // As cores continuam liberadas.
+    await pos.put('/api/admin/branding').send({ primaryColor: '#123456', secondaryColor: '#000000' }).expect(200);
 
-    // Renovado: o que estava guardado volta (o modelo foi trocado para Clássico acima).
+    // Renovado: o que estava guardado volta (o modelo extra não foi trocado).
     await platform().patch(`/api/platform/tenants/${t.tenantId}`).send({ planExpiresAt: null }).expect(200);
     pub = await http().get(`/api/public/tenants/${t.slug}`).expect(200);
-    expect(pub.body).toMatchObject({ stampIcon: 'fish', secondaryColor: '#FFD166', cardStyle: 'CLASSICO' });
+    expect(pub.body).toMatchObject({ stampIcon: 'fish', secondaryColor: '#000000', cardStyle: 'NOITE' });
     expect(pub.body.stampImageUrl).toMatch(/\/stamp\?v=\d+$/);
   });
 });

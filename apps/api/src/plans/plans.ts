@@ -159,6 +159,7 @@ export async function effectivePlan(db: Db, tenantId: string, now = new Date()):
 
 /** O que o plano libera no visual do cartão (aplicado ao montar a identidade visual para o cliente). */
 export interface VisualAllowance {
+  /** Modelos extras de cartão (os básicos e a cor secundária valem em todos os planos). */
   cardCustomization: boolean;
   allowedStampIcons: string[];
   customStampImage: boolean;

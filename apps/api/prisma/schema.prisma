@@ -66,7 +66,7 @@ model Plan {
   maxStampIcons            Int            @default(5) @map("max_stamp_icons")
   /// Permite enviar uma imagem própria para o selo.
   customStampImage         Boolean        @default(false) @map("custom_stamp_image")
-  /// Cor secundária e modelos de cartão.
+  /// Modelos extras de cartão (os 5 além de Clássico, Degradê e Moldura, que valem em todos os planos).
   cardCustomization        Boolean        @default(false) @map("card_customization")
   /// Relatórios de aniversariantes, inativos e por funcionário.
   reports                  Boolean        @default(false)
@@ -205,11 +205,18 @@ model StaffStoreAccess {
 }
 
 /// Identidade visual. MVP: logo + cor principal. Fase 2: o resto.
-/// Modelos de cartão: CLASSICO (selos e barra na secundária), DEGRADE (topo em degradê), MOLDURA (borda na secundária).
+/// Modelos de cartão. Em todos os planos: CLASSICO (selos e barra na secundária), DEGRADE (topo em degradê) e
+/// MOLDURA (borda na secundária). Só nos planos com `cardCustomization`: LISTRAS, PONTILHADO, BRILHO, NOITE e SUAVE.
+/// O desenho de cada um está em apps/web/src/lib/card-theme.ts.
 enum CardStyle {
   CLASSICO
   DEGRADE
   MOLDURA
+  LISTRAS
+  PONTILHADO
+  BRILHO
+  NOITE
+  SUAVE
 }
 
 model TenantBranding {
