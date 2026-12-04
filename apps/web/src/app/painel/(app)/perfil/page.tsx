@@ -180,7 +180,7 @@ export default function ProfilePage() {
 
 function LogoCard({ profile, onSaved, onDraft }: { profile: Profile; onSaved: (p: Profile) => void; onDraft: (d: BrandColors | null) => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  // Cor secundária e modelos: Profissional e Rede. Enquanto carrega, não trava.
+  // Modelos extras: Profissional e Rede (a cor secundária e os básicos valem em todos os planos). Enquanto carrega, não trava.
   const custom = usePanel().plan?.features.cardCustomization ?? true;
   const saved = profile.branding;
   const [color, setColor] = useState(saved.primaryColor);
@@ -287,15 +287,9 @@ function LogoCard({ profile, onSaved, onDraft }: { profile: Profile; onSaved: (p
       <form onSubmit={saveColor} className="mt-5 space-y-3">
         <ColorField label="Cor principal" value={color} onChange={setColor} />
         <div>
-          <label className={cx('mb-2 flex items-center gap-2 text-sm', !custom && 'text-stone-400')}>
-            <input
-              type="checkbox"
-              checked={useSecondary}
-              disabled={!custom && !useSecondary}
-              onChange={(e) => setUseSecondary(e.target.checked)}
-              className="h-4 w-4"
-            />
-            Usar uma cor secundária {!custom && <PlanLock />}
+          <label className="mb-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={useSecondary} onChange={(e) => setUseSecondary(e.target.checked)} className="h-4 w-4" />
+            Usar uma cor secundária
           </label>
           {useSecondary ? (
             <ColorField label="Cor secundária" value={secondary} onChange={setSecondary} />
@@ -306,9 +300,10 @@ function LogoCard({ profile, onSaved, onDraft }: { profile: Profile; onSaved: (p
 
         <fieldset>
           <legend className="mb-2 text-sm font-medium">Modelo do cartão</legend>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {CARD_STYLES.map((o) => {
-              const locked = !custom && o.value !== 'CLASSICO';
+              // Um modelo extra guardado de um plano anterior continua marcado, mas não dá para escolher outro.
+              const locked = !custom && o.extra;
               return (
                 <button
                   key={o.value}
@@ -334,8 +329,8 @@ function LogoCard({ profile, onSaved, onDraft }: { profile: Profile; onSaved: (p
           {!custom && (
             <p className="mt-2 text-xs text-stone-500">
               {tr(
-                'Cor secundária e os modelos Degradê e Moldura estão disponíveis a partir do plano Profissional.',
-                'A cor secundária e os modelos Degradé e Moldura estão disponíveis a partir do plano Profissional.',
+                'Os modelos Listras, Pontilhado, Brilho, Noite e Suave estão disponíveis a partir do plano Profissional.',
+                'Os modelos Riscas, Pontilhado, Brilho, Noite e Suave estão disponíveis a partir do plano Profissional.',
               )}{' '}
               <Link href="/painel/plano" className="font-medium text-accent-600 underline">
                 {tr('Ver meu plano', 'Ver o meu plano')}

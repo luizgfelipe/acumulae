@@ -422,7 +422,7 @@ function CardHeader({ card: c, showProgram, padBottom = 12 }: { card: Membership
   const { shown } = cardDisplay(c);
   return (
     <div className="flex items-center gap-3 px-4 pt-3 transition-[padding] duration-300" style={{ ...th.header, paddingBottom: padBottom }}>
-      <TenantAvatar name={c.tenant.name} logoUrl={c.tenant.logoUrl} color="rgba(255,255,255,0.25)" size={40} />
+      <TenantAvatar name={c.tenant.name} logoUrl={c.tenant.logoUrl} color={th.avatar} size={40} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold">{c.tenant.name}</p>
         <p className="truncate text-xs opacity-85">{showProgram ? `${c.programName} · ${c.rewardDescription}` : c.rewardDescription}</p>

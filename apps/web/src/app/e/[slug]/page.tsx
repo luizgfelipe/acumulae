@@ -80,7 +80,7 @@ function StoreLanding() {
     <PublicShell>
       <div className="theme-light overflow-hidden rounded-3xl border-2 bg-white shadow-sm" style={{ borderColor: th.border }}>
         <div className="flex flex-col items-center gap-3 px-6 pt-8 pb-6 text-center" style={th.header}>
-          <TenantAvatar name={tenant.name} logoUrl={tenant.logoUrl} color="rgba(255,255,255,0.25)" size={72} />
+          <TenantAvatar name={tenant.name} logoUrl={tenant.logoUrl} color={th.avatar} size={72} />
           <h1 className="text-2xl font-bold">{tenant.name}</h1>
         </div>
         {programs.length === 0 && (

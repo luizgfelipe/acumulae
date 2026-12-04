@@ -149,7 +149,7 @@ function MembershipPage() {
           style={{ ...th.header, borderColor: complete ? th.accent : th.border }}
         >
           <div className="flex items-center gap-3 px-5 pt-5">
-            <TenantAvatar name={d.tenant.name} logoUrl={d.tenant.logoUrl} color="rgba(255,255,255,0.25)" size={48} />
+            <TenantAvatar name={d.tenant.name} logoUrl={d.tenant.logoUrl} color={th.avatar} size={48} />
             <div className="min-w-0">
               <h1 className="truncate text-xl font-bold">{d.tenant.name}</h1>
               <p className="truncate text-sm font-semibold opacity-90">{d.programName}</p>

@@ -12,7 +12,7 @@ import { useLoad } from '@/lib/use-load';
 const CODE = /^[A-Z0-9_]{2,40}$/;
 
 const FEATURES: Array<[keyof Pick<Plan, 'cardCustomization' | 'customStampImage' | 'reports' | 'customerExport' | 'networkDashboard'>, string]> = [
-  ['cardCustomization', 'Cor secundária e modelos do cartão'],
+  ['cardCustomization', 'Modelos extras do cartão (além dos 3 básicos)'],
   ['customStampImage', 'Imagem própria no selo'],
   ['reports', 'Notificação por filtro e relatório por funcionário'],
   ['customerExport', 'Exportar clientes'],

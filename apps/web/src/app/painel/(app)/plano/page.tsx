@@ -7,6 +7,7 @@ import { usePanel } from '@/components/panel-context';
 import { PlanCompare } from '@/components/plan-compare';
 import { ProgressBar } from '@/components/stamps';
 import { Alert, Badge, Card, FullPageSpinner, cx } from '@/components/ui';
+import { BASE_CARD_STYLES, CARD_STYLES } from '@/lib/card-theme';
 import { CONTACT_EMAIL, mailtoContact } from '@/lib/contact';
 import { PlanInfo, SUPPORT_LABELS, Usage, brl, daysLeft, planNotice, recommendationText } from '@/lib/plan';
 
@@ -110,7 +111,7 @@ export default function PlanPage() {
             <ul className="space-y-2.5 text-sm">
               <Feature on>{tr('Caixa com QR pessoal, QR temporário e telefone', 'Caixa com QR pessoal, QR temporário e telemóvel')}</Feature>
               <Feature on>Painel com clientes e histórico</Feature>
-              <Feature on>{tr('Logo e cor do cartão', 'Logótipo e cor do cartão')}</Feature>
+              <Feature on>{tr('Logo e cores do cartão', 'Logótipo e cores do cartão')}</Feature>
               <Feature on={plan.features.maxStampIcons > 5}>
                 {plan.features.maxStampIcons > 5
                   ? tr(`${plan.features.maxStampIcons} ícones de selo`, `${plan.features.maxStampIcons} ícones de carimbo`)
@@ -119,7 +120,14 @@ export default function PlanPage() {
                       `${plan.features.maxStampIcons} ícones de carimbo (15 nos planos superiores)`,
                     )}
               </Feature>
-              <Feature on={plan.features.cardCustomization}>Cor secundária e modelos de cartão</Feature>
+              <Feature on={plan.features.cardCustomization}>
+                {plan.features.cardCustomization
+                  ? `${CARD_STYLES.length} modelos de cartão`
+                  : tr(
+                      `${BASE_CARD_STYLES} modelos de cartão (${CARD_STYLES.length} nos planos acima)`,
+                      `${BASE_CARD_STYLES} modelos de cartão (${CARD_STYLES.length} nos planos superiores)`,
+                    )}
+              </Feature>
               <Feature on={plan.features.customStampImage}>{tr('Imagem própria no selo', 'Imagem própria no carimbo')}</Feature>
               <Feature on={plan.features.reports}>Notificação só para aniversariantes ou inativos e relatório por funcionário</Feature>
               <Feature on={plan.features.customerExport}>Exportar clientes (CSV)</Feature>

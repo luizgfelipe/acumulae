@@ -3,6 +3,7 @@
 import { Check, Star } from 'lucide-react';
 import { LOCALE, tr } from '@/lib/region';
 import { staffApi } from '@/lib/api';
+import { BASE_CARD_STYLES, CARD_STYLES } from '@/lib/card-theme';
 import { CONTACT_EMAIL, mailtoContact } from '@/lib/contact';
 import { ComparePlan, ComparePlans, SUPPORT_LABELS, brl } from '@/lib/plan';
 import { useLoad } from '@/lib/use-load';
@@ -62,7 +63,11 @@ const ROWS: Row[] = [
   },
   { label: tr('Ícones de selo', 'Ícones de carimbo'), value: (p) => `${p.features.maxStampIcons} ícones`, rank: (p) => p.features.maxStampIcons },
   { label: tr('Imagem própria no selo', 'Imagem própria no carimbo'), value: (p) => p.features.customStampImage, rank: (p) => +p.features.customStampImage },
-  { label: 'Cor secundária e modelos de cartão', value: (p) => p.features.cardCustomization, rank: (p) => +p.features.cardCustomization },
+  {
+    label: 'Modelos de cartão',
+    value: (p) => `${p.features.cardCustomization ? CARD_STYLES.length : BASE_CARD_STYLES} modelos`,
+    rank: (p) => +p.features.cardCustomization,
+  },
   {
     label: 'Notificação por filtro e relatório por funcionário',
     value: (p) => p.features.reports,
