@@ -15,6 +15,8 @@ interface Dashboard {
   since: string;
   /** Mês dos números ("AAAA-MM"), o corrente e o primeiro que dá para escolher. */
   month: string;
+  /** Unidade do filtro; null = o estabelecimento inteiro. */
+  storeId: string | null;
   currentMonth: string;
   firstMonth: string;
   members: number;
@@ -35,7 +37,10 @@ export default function DashboardPage() {
   // null = mês corrente.
   const [month, setMonth] = useState<string | null>(null);
   const [months, setMonths] = useState<6 | 12>(6);
-  const query = month ? `month=${month}` : '';
+  // null = o estabelecimento inteiro. O filtro só aparece com mais de uma unidade.
+  const [storeId, setStoreId] = useState<string | null>(null);
+  const stores = useLoad(() => (reports ? staffApi<Array<{ id: string; name: string }>>('/api/admin/stores') : Promise.resolve([])), [reports]);
+  const query = [month && `month=${month}`, storeId && `storeId=${storeId}`].filter(Boolean).join('&');
   const { data, error, loading } = useLoad(() => staffApi<Dashboard>(`/api/admin/dashboard?${query}`), [query]);
   const insights = useLoad(
     () => (reports ? staffApi<Insights>(`/api/admin/insights?months=${months}&${query}`) : Promise.resolve(null)),
@@ -47,12 +52,13 @@ export default function DashboardPage() {
 
   const past = data.month !== data.currentMonth;
   // Os dois carregam separados: a variação só aparece quando é do mesmo mês dos números.
-  const cmp = reports && insights.data?.comparison.month === data.month ? insights.data.comparison : undefined;
+  const cmp = reports && insights.data?.comparison.month === data.month && insights.data.storeId === data.storeId ? insights.data.comparison : undefined;
+  const storeName = stores.data?.find((s) => s.id === data.storeId)?.name;
   const vs = cmp ? monthName(cmp.previousMonth) : '';
   // `delta`: número do mês e o do período de comparação.
   const tiles: Array<{ label: string; value: number; hint?: string; delta?: [number, number] }> = [
     {
-      label: past ? 'Clientes vinculados até o fim do mês' : 'Clientes vinculados',
+      label: `${storeName ? 'Clientes da unidade' : 'Clientes vinculados'}${past ? ' até o fim do mês' : ''}`,
       value: data.members,
       hint: `+${data.newMembersThisMonth} ${past ? 'no mês' : 'este mês'}`,
       delta: cmp && [cmp.current.newMembers, cmp.previous.newMembers],
@@ -69,7 +75,7 @@ export default function DashboardPage() {
       delta: cmp && [cmp.current.rewardsUnlocked, cmp.previous.rewardsUnlocked],
     },
     { label: 'Recompensas resgatadas no mês', value: data.rewardsRedeemedThisMonth, delta: cmp && [cmp.current.rewardsRedeemed, cmp.previous.rewardsRedeemed] },
-    { label: 'Recompensas a resgatar', value: data.rewardsAvailableNow, hint: 'disponíveis agora' },
+    { label: 'Recompensas a resgatar', value: data.rewardsAvailableNow, hint: storeName ? tr('liberadas nesta unidade', 'desbloqueadas nesta unidade') : 'disponíveis agora' },
   ];
 
   return (
@@ -78,18 +84,29 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold">Olá, {me.user.name.split(' ')[0]}!</h1>
           <p className="text-stone-600">
-            {past ? `Resumo de ${monthLong(data.month)}.` : `Resumo desde ${formatDate(data.since)}.`}
+            {past ? `Resumo de ${monthLong(data.month)}` : `Resumo desde ${formatDate(data.since)}`}
+            {storeName ? `, unidade ${storeName}.` : '.'}
             {cmp && (cmp.partial ? ` As variações comparam com o mesmo período de ${vs}.` : ` As variações comparam com ${vs}.`)}
           </p>
         </div>
         {reports && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {loading && <Spinner className="h-4 w-4 text-brand-600" />}
+            {(stores.data?.length ?? 0) > 1 && (
+              <Select aria-label="Unidade" value={storeId ?? ''} onChange={(e) => setStoreId(e.target.value || null)} className="h-10 w-auto! text-sm">
+                <option value="">Todas as unidades</option>
+                {stores.data!.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+            )}
             <Select
               aria-label="Mês dos números"
               value={data.month}
               onChange={(e) => setMonth(e.target.value === data.currentMonth ? null : e.target.value)}
-              className="h-10 w-auto text-sm"
+              className="h-10 w-auto! text-sm"
             >
               {monthsBetween(data.firstMonth, data.currentMonth).map((m) => (
                 <option key={m} value={m}>
@@ -131,7 +148,7 @@ export default function DashboardPage() {
         ))}
       </div>
       {reports && insights.error && <Alert>{insights.error}</Alert>}
-      {reports && insights.data && <InsightsSection data={insights.data} months={months} onMonths={setMonths} loading={insights.loading} />}
+      {reports && insights.data && <InsightsSection data={insights.data} storeName={insights.data.storeId ? stores.data?.find((s) => s.id === insights.data!.storeId)?.name : undefined} months={months} onMonths={setMonths} loading={insights.loading} />}
     </div>
   );
 }

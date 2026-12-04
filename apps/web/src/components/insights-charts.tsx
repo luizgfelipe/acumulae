@@ -516,7 +516,7 @@ function AtRiskCard({ data }: { data: Insights }) {
   return (
     <ChartCard
       title="Clientes em risco de não voltar"
-      subtitle={`Já vieram 3 vezes ou mais e estão sem aparecer há mais que o dobro do intervalo habitual deles (até ${r.maxDays} dias).`}
+      subtitle={`Já vieram 3 vezes ou mais e estão sem aparecer há mais que o dobro do intervalo habitual deles (até ${r.maxDays} dias).${data.storeId ? ' Conta só as visitas a esta unidade: o cliente pode estar indo a outra.' : ''}`}
     >
       {r.total > 0 ? (
         <>
@@ -563,7 +563,7 @@ function AnnouncementsCard({ data }: { data: Insights }) {
   return (
     <ChartCard
       title="Depois das notificações"
-      subtitle={`Dos clientes que receberam cada notificação, quantos vieram nos ${a.windowDays} dias seguintes. Vir depois não prova que foi por causa dela.`}
+      subtitle={`${data.storeId ? 'Dos clientes desta unidade que receberam cada notificação, quantos vieram a ela' : 'Dos clientes que receberam cada notificação, quantos vieram'} nos ${a.windowDays} dias seguintes. Vir depois não prova que foi por causa dela.`}
     >
       {a.items.length ? (
         <ul className="mt-4 space-y-4">

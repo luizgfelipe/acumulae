@@ -41,7 +41,20 @@ export function Delta({ current, previous, points, vs, partial }: { current: num
 }
 
 /** Indicadores de retorno (Profissional e Rede): números do mês, novos x recorrentes e intervalo entre visitas. */
-export function InsightsSection({ data, months, onMonths, loading }: { data: Insights; months: 6 | 12; onMonths: (m: 6 | 12) => void; loading: boolean }) {
+export function InsightsSection({
+  data,
+  storeName,
+  months,
+  onMonths,
+  loading,
+}: {
+  data: Insights;
+  /** Nome da unidade do filtro; sem ele, o estabelecimento inteiro. */
+  storeName?: string;
+  months: 6 | 12;
+  onMonths: (m: 6 | 12) => void;
+  loading: boolean;
+}) {
   const { current, previous, previousMonth, partial, month } = data.comparison;
   const vs = monthName(previousMonth);
   const share = sharePct(current.returningCustomers, current.customers);
@@ -52,12 +65,17 @@ export function InsightsSection({ data, months, onMonths, loading }: { data: Ins
     <section className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold">Retorno dos clientes</h2>
+          <h2 className="text-lg font-bold">Retorno dos clientes{storeName ? `: ${storeName}` : ''}</h2>
           <p className="text-sm text-stone-600">
             {tr(
               'Só os clientes que usam o cartão. Visita é um dia com lançamento: dois lançamentos no mesmo dia contam uma vez.',
               'Só os clientes que usam o cartão. Visita é um dia com registo: dois registos no mesmo dia contam uma vez.',
             )}
+            {data.storeId &&
+              tr(
+                ' Só os lançamentos desta unidade: cliente novo é quem veio nela pela primeira vez, mesmo já sendo cliente de outra.',
+                ' Só os registos desta unidade: cliente novo é quem veio nela pela primeira vez, mesmo já sendo cliente de outra.',
+              )}
           </p>
         </div>
         <div className="flex items-center gap-2">

@@ -26,6 +26,8 @@ export interface InsightsPeriod {
 
 export interface Insights {
   months: 6 | 12;
+  /** Unidade do filtro; null = o estabelecimento inteiro. */
+  storeId: string | null;
   currentMonth: string;
   series: InsightsMonth[];
   /** Mês escolhido contra o anterior; `partial` = mês em andamento, comparado com o mesmo trecho do anterior. */
