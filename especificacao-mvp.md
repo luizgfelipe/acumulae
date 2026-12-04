@@ -597,7 +597,7 @@ GET      /api/admin/customers/{membershipId}
 GET      /api/admin/ledger
 POST     /api/admin/ledger/{entryId}/reverse
 GET      /api/admin/dashboard
-GET      /api/admin/insights?months=6|12     indicadores de retorno (planos com relatórios)
+GET      /api/admin/insights?months=6|12&month=AAAA-MM   indicadores de retorno (planos com relatórios)
 POST     /api/staff/invites/{token}/accept   gestor/funcionário define a senha pelo convite
 
 # Plataforma (admin da plataforma, header X-Platform-Key) — usado por script no MVP
