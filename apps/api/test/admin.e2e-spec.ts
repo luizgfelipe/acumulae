@@ -94,6 +94,28 @@ describe('Indicadores de retorno (Profissional)', () => {
     await pos.get(`/api/admin/dashboard?month=${r.body.comparison.previousMonth}`).expect(200);
   });
 
+  it('recompensas liberadas e resgatadas por mês, com o tempo para completar o cartão e para resgatar', async () => {
+    const { pos } = await setup({ plan: 'PROFISSIONAL' });
+    const a = await customerAgent(app);
+    const b = await customerAgent(app);
+    const refA = (await resolveQr(pos, await personalQr(a.agent))).customerRef;
+    const refB = (await resolveQr(pos, await personalQr(b.agent))).customerRef;
+    await credit(pos, refA, 10).expect(201);
+    await credit(pos, refB, 10).expect(201);
+    // A começou o cartão há 20 dias; a recompensa de B saiu há 5 dias e foi resgatada hoje.
+    await prisma.membership.updateMany({ where: { customerId: a.id }, data: { firstVisitAt: daysAgo(20) } });
+    await prisma.reward.updateMany({ where: { membership: { customerId: b.id } }, data: { createdAt: daysAgo(5) } });
+    await prisma.membership.updateMany({ where: { customerId: b.id }, data: { firstVisitAt: daysAgo(15) } });
+    await redeem(pos, (await resolveQr(pos, await personalQr(b.agent))).customerRef).expect(201);
+
+    const r = (await pos.get('/api/admin/insights').expect(200)).body.rewards;
+    expect(r.series).toHaveLength(6);
+    expect(r.series.reduce((n: number, m: { unlocked: number }) => n + m.unlocked, 0)).toBe(2);
+    expect(r.series[5]).toMatchObject({ redeemed: 1 });
+    // Cartões completados em 20 e em 10 dias: mediana 15. Um resgate, 5 dias depois de liberada.
+    expect(r).toMatchObject({ daysToComplete: 15, daysToRedeem: 5, unlocked: 2, redeemedOfUnlocked: 1 });
+  });
+
   it('novos x recorrentes por mês e intervalo entre visitas, com visita = um dia por cliente e sem os estornados', async () => {
     const { pos } = await setup({ plan: 'PROFISSIONAL' });
     const ref = async () => (await resolveQr(pos, await personalQr((await customerAgent(app)).agent))).customerRef;
@@ -126,6 +148,18 @@ describe('Indicadores de retorno (Profissional)', () => {
     // Retornos de A: 30 dias (70 → 40) e 40 dias (40 → hoje).
     expect(r.body.interval).toMatchObject({ medianDays: 35, returns: 2, customers: 1 });
     expect(r.body.interval.buckets.map((x: { count: number }) => x.count)).toEqual([0, 0, 1, 1, 0, 0, 0]);
+
+    // Retorno depois da primeira visita: A voltou 30 dias depois; B entrou hoje e o mês dela ainda não fechou.
+    const cohort = (m: string) => r.body.cohorts.find((c: { month: string }) => c.month === m);
+    expect(r.body.cohorts).toHaveLength(6);
+    expect(cohort(monthSp(daysAgo(70)))).toMatchObject({ customers: 1, returned30: 1, returned60: 1 });
+    expect(cohort(now)).toEqual({ month: now, customers: 1, returned30: 0, returned60: 0, closed30: false, closed60: false });
+    // Frequência no mês: A e B vieram um dia cada.
+    expect(r.body.frequency).toEqual({ month: now, once: 2, few: 0, many: 0 });
+    // Mapa de dia e hora: uma entrada por visita, com dia da semana de 1 a 7.
+    const heat = r.body.heatmap as { weekday: number; hour: number; visits: number }[];
+    expect(heat.reduce((n, h) => n + h.visits, 0)).toBe(4);
+    expect(heat.every((h) => h.weekday >= 1 && h.weekday <= 7 && h.hour >= 0 && h.hour <= 23)).toBe(true);
 
     // Mês corrente até agora: os mesmos números do painel, mais as visitas.
     const d = await pos.get('/api/admin/dashboard').expect(200);

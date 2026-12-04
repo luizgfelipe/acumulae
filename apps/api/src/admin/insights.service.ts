@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { badRequest } from '../common/errors';
-import { localDay, localToUtc, timeZone } from '../common/time';
+import { addDays, localDay, localToUtc, timeZone } from '../common/time';
 import { effectivePlan, planFeatureError } from '../plans/plans';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AdminCtx } from './admin.service';
@@ -152,6 +152,64 @@ export class InsightsService {
       periodFigures(this.prisma, t, prevStart, prevEnd),
     ]);
 
+    const tz = timeZone();
+    const firstStart = localToUtc(firstDay);
+    const [cohortRows, [freq], heat, unlockedRows, redeemedRows, [rewardTimes]] = await Promise.all([
+      // Dos clientes que fizeram a primeira visita em cada mês, quantos voltaram em até 30 e em até 60 dias.
+      this.prisma.$queryRaw<{ month: string; customers: bigint; r30: bigint; r60: bigint }[]>`
+        ${withFirst}, s AS (
+          SELECT v.customer_id, MIN(v.day) AS second_day FROM v JOIN f USING (customer_id) WHERE v.day > f.first_day GROUP BY 1
+        )
+        SELECT to_char(f.first_day, 'YYYY-MM') AS month, COUNT(*) AS customers,
+          COUNT(*) FILTER (WHERE s.second_day - f.first_day <= 30) AS r30,
+          COUNT(*) FILTER (WHERE s.second_day - f.first_day <= 60) AS r60
+        FROM f LEFT JOIN s USING (customer_id)
+        WHERE f.first_day >= ${firstDay}::date
+        GROUP BY 1`,
+      // Quantas vezes cada cliente veio no mês escolhido.
+      this.prisma.$queryRaw<{ once: bigint; few: bigint; many: bigint }[]>`
+        WITH v AS (${visits}), c AS (SELECT customer_id, COUNT(*) AS n FROM v WHERE to_char(day, 'YYYY-MM') = ${month} GROUP BY 1)
+        SELECT COUNT(*) FILTER (WHERE n = 1) AS once, COUNT(*) FILTER (WHERE n BETWEEN 2 AND 3) AS few, COUNT(*) FILTER (WHERE n >= 4) AS many FROM c`,
+      // Movimento por dia da semana (ISO: 1 = segunda) e hora, pelo primeiro lançamento de cada visita.
+      this.prisma.$queryRaw<{ weekday: number; hour: number; visits: bigint }[]>`
+        WITH v AS (${visits})
+        SELECT EXTRACT(ISODOW FROM v.at AT TIME ZONE ${tz}::text)::int AS weekday, EXTRACT(HOUR FROM v.at AT TIME ZONE ${tz}::text)::int AS hour, COUNT(*) AS visits
+        FROM v WHERE v.day >= ${firstDay}::date
+        GROUP BY 1, 2`,
+      this.prisma.$queryRaw<{ month: string; n: bigint }[]>`
+        SELECT to_char(created_at AT TIME ZONE ${tz}::text, 'YYYY-MM') AS month, COUNT(*) AS n
+        FROM rewards WHERE tenant_id = ${t}::uuid AND status <> 'ESTORNADA' AND created_at >= ${firstStart}
+        GROUP BY 1`,
+      this.prisma.$queryRaw<{ month: string; n: bigint }[]>`
+        SELECT to_char(redeemed_at AT TIME ZONE ${tz}::text, 'YYYY-MM') AS month, COUNT(*) AS n
+        FROM rewards WHERE tenant_id = ${t}::uuid AND status = 'RESGATADA' AND redeemed_at >= ${firstStart}
+        GROUP BY 1`,
+      // Tempo para completar um cartão: da recompensa anterior do mesmo cartão (ou da primeira visita) até a liberação.
+      this.prisma.$queryRaw<{ complete: number | null; redeem: number | null; unlocked: bigint; redeemedOfUnlocked: bigint }[]>`
+        WITH r AS (
+          SELECT rw.created_at, rw.redeemed_at, rw.status,
+            COALESCE(LAG(rw.created_at) OVER (PARTITION BY rw.membership_id ORDER BY rw.created_at), m.first_visit_at, m.created_at) AS started
+          FROM rewards rw JOIN memberships m ON m.id = rw.membership_id
+          WHERE rw.tenant_id = ${t}::uuid AND rw.status <> 'ESTORNADA'
+        )
+        SELECT
+          percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (created_at - started)) / 86400) FILTER (WHERE created_at >= ${firstStart}) AS complete,
+          percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (redeemed_at - created_at)) / 86400)
+            FILTER (WHERE status = 'RESGATADA' AND redeemed_at >= ${firstStart}) AS redeem,
+          COUNT(*) FILTER (WHERE created_at >= ${firstStart}) AS unlocked,
+          COUNT(*) FILTER (WHERE created_at >= ${firstStart} AND status = 'RESGATADA') AS "redeemedOfUnlocked"
+        FROM r`,
+    ]);
+
+    // Só fecha a conta de "voltou em N dias" o mês em que todos já tiveram N dias para voltar.
+    const today = localDay();
+    const closed = (m: string, days: number) => addDays(`${shiftMonth(m, 1)}-01`, days - 1) < today;
+    const cohortBy = new Map(cohortRows.map((r) => [r.month, r]));
+    const unlockedBy = new Map(unlockedRows.map((r) => [r.month, Number(r.n)]));
+    const redeemedBy = new Map(redeemedRows.map((r) => [r.month, Number(r.n)]));
+    const monthKeys = Array.from({ length: q.months }, (_, i) => shiftMonth(firstMonth, i));
+    const days = (v: number | null) => (v === null ? null : Math.max(0, Math.round(Number(v))));
+
     const byMonth = new Map(monthly.map((r) => [r.month, r]));
     const series = Array.from({ length: q.months }, (_, i) => {
       const key = shiftMonth(firstMonth, i);
@@ -192,6 +250,34 @@ export class InsightsService {
         customers: Number(gaps.customers),
         buckets: INTERVAL_BUCKETS.map((b, i) => ({ ...b, count: Number(counts[i]) })),
       },
+      /**
+       * Retorno depois da primeira visita, por mês de entrada. `closed30`/`closed60` = todos os clientes do mês
+       * já tiveram 30/60 dias para voltar; antes disso o número ainda pode subir.
+       */
+      cohorts: monthKeys.map((m) => {
+        const r = cohortBy.get(m);
+        return {
+          month: m,
+          customers: Number(r?.customers ?? 0),
+          returned30: Number(r?.r30 ?? 0),
+          returned60: Number(r?.r60 ?? 0),
+          closed30: closed(m, 30),
+          closed60: closed(m, 60),
+        };
+      }),
+      /** Clientes do mês escolhido por número de visitas no mês: 1, 2 a 3, 4 ou mais. */
+      frequency: { month, once: Number(freq.once), few: Number(freq.few), many: Number(freq.many) },
+      rewards: {
+        series: monthKeys.map((m) => ({ month: m, unlocked: unlockedBy.get(m) ?? 0, redeemed: redeemedBy.get(m) ?? 0 })),
+        /** Medianas, em dias; null = sem recompensa no período. */
+        daysToComplete: days(rewardTimes.complete),
+        daysToRedeem: days(rewardTimes.redeem),
+        /** Das recompensas liberadas no período, quantas já foram resgatadas. */
+        unlocked: Number(rewardTimes.unlocked),
+        redeemedOfUnlocked: Number(rewardTimes.redeemedOfUnlocked),
+      },
+      /** Visitas por dia da semana (1 = segunda … 7 = domingo) e hora, no período dos gráficos. Só as combinações com visita. */
+      heatmap: heat.map((h) => ({ weekday: h.weekday, hour: h.hour, visits: Number(h.visits) })),
     };
   }
 }
