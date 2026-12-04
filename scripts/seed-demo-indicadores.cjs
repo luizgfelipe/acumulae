@@ -7,6 +7,7 @@
  * Cria (ou recria) o estabelecimento "exemplo-indicadores" no plano Profissional, com 13 meses de visitas de
  * clientes fictícios, e o gestor gestor-indicadores@acumulae.local / senha "demo4321". Os lançamentos seguem
  * as regras do ledger (crédito → recompensa liberada → resgate), então a reconciliação chega nos mesmos saldos.
+ * Tem dois programas (por selo e por valor) e quatro notificações já enviadas, para todos os blocos aparecerem.
  * Com PLAN=ESSENCIAL na frente do comando, o mesmo estabelecimento sai no Essencial (painel sem os gráficos).
  */
 const { randomUUID } = require('node:crypto');
@@ -29,6 +30,16 @@ const PLAN = process.env.PLAN || 'PROFISSIONAL';
 const GOAL = 8;
 const REWARD = '1 pizza grande grátis';
 const MONTHS = 13;
+const VALUE_STAMP_CENTS = 5000;
+const VALUE_GOAL = 10;
+const VALUE_REWARD = "R$ 30 de desconto";
+/** Notificações de demonstração: há quantos dias foram enviadas. */
+const ANNOUNCEMENTS = [
+  { daysAgo: 80, title: "Terça em dobro", body: "Toda terça, pizza grande vale 2 selos." },
+  { daysAgo: 48, title: "Novo sabor na casa", body: "Venha provar a pizza de costela." },
+  { daysAgo: 19, title: "Rodada de sobremesa", body: "Esta semana a sobremesa é por nossa conta." },
+  { daysAgo: 3, title: "Fim de semana com borda grátis", body: "Sexta a domingo, borda recheada grátis." },
+];
 const DAY = 86_400_000;
 
 // Sorteio com semente fixa: os mesmos dados a cada execução (só as datas andam com o calendário).
@@ -100,6 +111,20 @@ async function main() {
   const program = await prisma.loyaltyProgram.create({
     data: { tenantId: tenant.id, name: 'Pizza', unitLabel: 'pizza', unitLabelPlural: 'pizzas', goal: GOAL, rewardDescription: REWARD },
   });
+  // Segundo programa, por valor (R$ 50 = 1 ponto), para o ticket médio: parte dos clientes participa dos dois.
+  const valueProgram = await prisma.loyaltyProgram.create({
+    data: {
+      tenantId: tenant.id,
+      name: "Consumo no salão",
+      kind: "VALOR",
+      stampValueCents: VALUE_STAMP_CENTS,
+      maxAmountPerEntryCents: 100_000,
+      unitLabel: "ponto",
+      unitLabelPlural: "pontos",
+      goal: VALUE_GOAL,
+      rewardDescription: VALUE_REWARD,
+    },
+  });
   const manager = await prisma.staffUser.upsert({
     where: { email: MANAGER_EMAIL },
     update: { passwordHash: await bcrypt.hash(PASSWORD, 11), status: 'ACTIVE' },
@@ -134,12 +159,14 @@ async function main() {
       let balance = 0;
       let available = [];
       let k = 0;
+      const times = [];
       const key = () => `demo-ind:${membershipId}:${k++}`;
       const base = { tenantId: tenant.id, storeId, membershipId, staffUserId: manager.id };
       for (const day of visits) {
         // Horário de pizzaria: almoço de vez em quando, noite quase sempre.
         const at = new Date(startOfDay(day) + (rnd() < 0.2 ? between(11, 13) : between(18, 22)) * 3_600_000 + between(0, 59) * 60_000);
         if (at.getTime() > now) continue;
+        times.push(at);
         if (available.length && rnd() < 0.7) {
           const reward = available.shift();
           const entryId = randomUUID();
@@ -163,6 +190,49 @@ async function main() {
       const mine = entries.filter((e) => e.membershipId === membershipId && e.type === 'CREDITO');
       if (!mine.length) continue;
       const i = n++;
+      // Quase metade também junta pontos pelo valor da compra, no mesmo dia da visita.
+      if (rnd() < 0.45) {
+        const valueMembershipId = randomUUID();
+        const ticketBase = between(4500, 9000) + (MONTHS - 1 - monthsAgo) * 150;
+        let points = 0;
+        let leftover = 0;
+        let unlocked = 0;
+        let v = 0;
+        const vkey = () => `demo-ind:${valueMembershipId}:${v++}`;
+        const vbase = { tenantId: tenant.id, storeId, membershipId: valueMembershipId, staffUserId: manager.id };
+        for (const t0 of times) {
+          const at = new Date(t0.getTime() + 60_000);
+          const amountCents = Math.round((ticketBase * (0.6 + rnd() * 0.9)) / 10) * 10;
+          const total = leftover + amountCents;
+          const quantity = Math.floor(total / VALUE_STAMP_CENTS);
+          const creditId = randomUUID();
+          entries.push({ ...vbase, id: creditId, type: "CREDITO", quantity, amountCents, leftoverDeltaCents: (total % VALUE_STAMP_CENTS) - leftover, source: "QR_PESSOAL", idempotencyKey: vkey(), createdAt: at });
+          leftover = total % VALUE_STAMP_CENTS;
+          points += quantity;
+          while (points >= VALUE_GOAL) {
+            points -= VALUE_GOAL;
+            unlocked++;
+            const unlockId = randomUUID();
+            const rewardId = randomUUID();
+            entries.push({ ...vbase, id: unlockId, staffUserId: null, type: "RECOMPENSA_LIBERADA", quantity: -VALUE_GOAL, rewardsDelta: 1, source: "SISTEMA", parentEntryId: creditId, rewardId, idempotencyKey: vkey(), createdAt: at });
+            rewards.push({ id: rewardId, tenantId: tenant.id, membershipId: valueMembershipId, programId: valueProgram.id, description: VALUE_REWARD, stampsCost: VALUE_GOAL, status: "DISPONIVEL", unlockedEntryId: unlockId, sourceEntryId: creditId, createdAt: at });
+          }
+        }
+        memberships.push({
+          id: valueMembershipId,
+          tenantId: tenant.id,
+          customerId,
+          programId: valueProgram.id,
+          marketingConsent: null,
+          firstVisitAt: times[0],
+          lastVisitAt: times[times.length - 1],
+          signupStoreId: storeId,
+          cachedBalance: points,
+          cachedRewardsAvailable: unlocked,
+          cachedLeftoverCents: leftover,
+          createdAt: times[0],
+        });
+      }
       customers.push({
         id: customerId,
         name: `${pick(FIRST)} ${pick(LAST)}`,
@@ -193,6 +263,20 @@ async function main() {
   await prisma.membership.createMany({ data: memberships });
   await prisma.ledgerEntry.createMany({ data: entries });
   await prisma.reward.createMany({ data: rewards });
+
+  // Notificações já enviadas, para o bloco "Depois das notificações": vão para quem aceitava promoções na data.
+  // Entram como lidas e já passadas pela fila, para a API não tentar mandar nada para celular nenhum.
+  for (const a of ANNOUNCEMENTS) {
+    const sentAt = new Date(now - a.daysAgo * DAY);
+    const to = memberships.filter((m) => m.programId === program.id && m.marketingConsent && m.createdAt < sentAt);
+    if (!to.length) continue;
+    const announcement = await prisma.announcement.create({
+      data: { tenantId: tenant.id, staffUserId: manager.id, title: a.title, body: a.body, recipients: to.length, createdAt: sentAt },
+    });
+    await prisma.notification.createMany({
+      data: to.map((m) => ({ customerId: m.customerId, tenantId: tenant.id, membershipId: m.id, announcementId: announcement.id, kind: "AVISO", title: a.title, body: a.body, readAt: sentAt, pushedAt: sentAt, createdAt: sentAt })),
+    });
+  }
 
   console.log(`Pronto: ${customers.length} clientes, ${entries.filter((e) => e.type === 'CREDITO').length} lançamentos e ${rewards.length} recompensas em "${tenant.name}" (plano ${PLAN}).`);
   console.log(`Entre em http://localhost:3000/painel/entrar com ${MANAGER_EMAIL} e a senha ${PASSWORD}.`);
