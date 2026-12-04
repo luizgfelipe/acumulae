@@ -87,6 +87,13 @@ describe('Indicadores de retorno (Profissional)', () => {
     expect((await pos.get(`/api/admin/dashboard?month=${prev}`).expect(403)).body.code).toBe('PLAN_FEATURE_UNAVAILABLE');
   });
 
+  it('Piloto tem os indicadores de retorno e os meses anteriores, como o Profissional', async () => {
+    const { pos } = await setup({ plan: 'PILOTO' });
+    const r = await pos.get('/api/admin/insights').expect(200);
+    expect(r.body.series).toHaveLength(6);
+    await pos.get(`/api/admin/dashboard?month=${r.body.comparison.previousMonth}`).expect(200);
+  });
+
   it('novos x recorrentes por mês e intervalo entre visitas, com visita = um dia por cliente e sem os estornados', async () => {
     const { pos } = await setup({ plan: 'PROFISSIONAL' });
     const ref = async () => (await resolveQr(pos, await personalQr((await customerAgent(app)).agent))).customerRef;
