@@ -148,16 +148,21 @@ export default function CheckoutClaimPage() {
               )}
             </Alert>
           )}
-          <StampGrid
-            filled={cardDisplay(c).shown}
-            goal={c.goal}
-            color={th.accent}
-            checkColor={th.accentFg}
-            icon={info?.tenant.stampIcon}
-            imageUrl={info?.tenant.stampImageUrl}
-            size={c.goal > 15 ? 'sm' : 'md'}
-            complete={cardDisplay(c).complete}
-          />
+          {/* No tema escuro os selos ficam num cartão claro: a cor do estabelecimento foi escolhida para fundo branco. */}
+          <div className="dark:rounded-2xl dark:bg-white dark:p-4">
+            <div className="theme-light">
+              <StampGrid
+                filled={cardDisplay(c).shown}
+                goal={c.goal}
+                color={th.accent}
+                checkColor={th.accentFg}
+                icon={info?.tenant.stampIcon}
+                imageUrl={info?.tenant.stampImageUrl}
+                size={c.goal > 15 ? 'sm' : 'md'}
+                complete={cardDisplay(c).complete}
+              />
+            </div>
+          </div>
           <LinkButton href={`/cartao/${c.membershipId}`} className="h-13 w-full text-lg">
             {tr('Ver meu cartão', 'Ver o meu cartão')}
           </LinkButton>

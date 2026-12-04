@@ -143,7 +143,7 @@ export function ProgramForm({
                 onClick={() => setP({ ...p, kind: k.value })}
                 className={cx(
                   'rounded-xl border-2 p-3 text-left transition disabled:cursor-not-allowed',
-                  on ? 'border-brand-600 bg-brand-50' : 'border-stone-200 bg-white hover:border-stone-300',
+                  on ? 'border-brand-600 bg-brand-50' : 'border-stone-200 bg-surface hover:border-stone-300',
                   valueLocked && !on && 'opacity-50',
                 )}
               >
@@ -240,7 +240,7 @@ export function ProgramForm({
                 type="button"
                 key={d.value}
                 onClick={() => toggleDay(d.value)}
-                className={cx('h-10 w-12 rounded-lg border text-sm font-semibold', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-stone-300 bg-white text-stone-700')}
+                className={cx('h-10 w-12 rounded-lg border text-sm font-semibold', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-stone-300 bg-surface text-stone-700')}
               >
                 {d.short}
               </button>

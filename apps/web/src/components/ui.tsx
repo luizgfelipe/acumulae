@@ -11,12 +11,12 @@ export function cx(...c: Array<string | false | null | undefined>) {
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dark' | 'success';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white shadow-sm hover:bg-brand-700 hover:shadow-md hover:shadow-brand-600/30 disabled:bg-brand-200',
-  secondary: 'bg-white text-stone-800 border border-stone-300 hover:border-stone-400 hover:bg-stone-50 disabled:text-stone-400',
+  primary: 'bg-brand-600 text-white shadow-sm hover:bg-brand-strong hover:shadow-md hover:shadow-brand-600/30 disabled:bg-brand-200',
+  secondary: 'bg-surface text-stone-800 border border-stone-300 hover:border-stone-400 hover:bg-stone-50 disabled:text-stone-400',
   ghost: 'bg-transparent text-stone-700 hover:bg-stone-100 hover:text-stone-900',
-  danger: 'bg-red-600 text-white shadow-sm hover:bg-red-700 hover:shadow-md hover:shadow-red-600/30 disabled:bg-red-300',
-  dark: 'bg-stone-900 text-white shadow-sm hover:bg-stone-800 hover:shadow-md hover:shadow-stone-900/25 disabled:bg-stone-400',
-  success: 'bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 hover:shadow-md hover:shadow-emerald-600/30 disabled:bg-emerald-300',
+  danger: 'bg-red-600 text-white shadow-sm hover:bg-red-700 dark:hover:bg-red-500 hover:shadow-md hover:shadow-red-600/30 disabled:bg-red-300',
+  dark: 'bg-stone-900 text-surface shadow-sm hover:bg-stone-800 hover:shadow-md hover:shadow-black/25 disabled:bg-stone-400',
+  success: 'bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 dark:hover:bg-emerald-500 hover:shadow-md hover:shadow-emerald-600/30 disabled:bg-emerald-300',
 };
 
 /** Transição, "afundar" ao clicar e nada disso quando desabilitado. */
@@ -84,7 +84,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
       {...rest}
       type={isPassword && shown ? 'text' : type}
       className={cx(
-        'h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-base outline-none placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100',
+        'h-11 w-full rounded-xl border border-stone-300 bg-surface px-3 text-base outline-none placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100',
         isPassword && 'pr-11',
         className,
       )}
@@ -129,7 +129,7 @@ export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLText
     <textarea
       {...rest}
       className={cx(
-        'w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base outline-none placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100',
+        'w-full rounded-xl border border-stone-300 bg-surface px-3 py-2.5 text-base outline-none placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100',
         className,
       )}
     />
@@ -140,7 +140,7 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
   return (
     <select
       {...rest}
-      className={cx('h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-base outline-none focus:border-brand-500', className)}
+      className={cx('h-11 w-full rounded-xl border border-stone-300 bg-surface px-3 text-base outline-none focus:border-brand-500', className)}
     >
       {children}
     </select>
@@ -163,7 +163,7 @@ const HAS_PADDING = /(^|\s)p[xytrbl]?-\S+/;
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cx('rounded-2xl border border-stone-200 bg-white shadow-sm', !HAS_PADDING.test(className ?? '') && 'p-5', className)}>
+    <div className={cx('rounded-2xl border border-stone-200 bg-surface shadow-sm', !HAS_PADDING.test(className ?? '') && 'p-5', className)}>
       {children}
     </div>
   );
@@ -219,7 +219,7 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
       <div
         role="dialog"
         aria-modal="true"
-        className="safe-bottom max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl"
+        className="safe-bottom max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-surface p-6 shadow-xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 text-lg font-bold">{title}</h2>

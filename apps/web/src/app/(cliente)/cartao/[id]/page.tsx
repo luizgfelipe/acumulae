@@ -145,7 +145,7 @@ function MembershipPage() {
         )}
 
         <div
-          className={cx('overflow-hidden rounded-3xl border-2 shadow-lg shadow-stone-900/10', complete && 'card-complete')}
+          className={cx('theme-light overflow-hidden rounded-3xl border-2 shadow-lg shadow-black/10', complete && 'card-complete')}
           style={{ ...th.header, borderColor: complete ? th.accent : th.border }}
         >
           <div className="flex items-center gap-3 px-5 pt-5">
@@ -205,7 +205,7 @@ function MembershipPage() {
             href={whatsappUrl(d.tenant.whatsapp, tr(`Olá! Sou cliente do ${d.tenant.name} e vim pelo Acumulaê.`, `Olá! Sou cliente do ${d.tenant.name} e venho pelo Acumulaê.`))}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-600/30 bg-white font-semibold text-emerald-700 shadow-sm transition-colors hover:bg-emerald-50"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-emerald-600/30 bg-surface font-semibold text-emerald-700 shadow-sm transition-colors hover:bg-emerald-50"
           >
             <WhatsAppIcon className="h-5 w-5" />
             Falar no WhatsApp

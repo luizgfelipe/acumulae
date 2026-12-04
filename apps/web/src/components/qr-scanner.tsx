@@ -69,7 +69,7 @@ export function QrScanner({ onResult }: { onResult: (text: string) => void }) {
 
   return (
     <div className="space-y-3">
-      <div id={elementId} className="mx-auto aspect-square w-full max-w-sm overflow-hidden rounded-2xl bg-stone-900" />
+      <div id={elementId} className="mx-auto aspect-square w-full max-w-sm overflow-hidden rounded-2xl bg-black" />
       {error && <Alert kind="warning">{error}</Alert>}
     </div>
   );

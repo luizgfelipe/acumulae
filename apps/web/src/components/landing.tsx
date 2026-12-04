@@ -20,7 +20,7 @@ const SALES_GMAIL = `https://mail.google.com/mail/?view=cm&fs=1&to=${SALES_EMAIL
 /** Página inicial para quem ainda não entrou: apresenta o app ao cliente e ao estabelecimento. */
 export function Landing() {
   return (
-    <div className="relative min-h-dvh overflow-x-clip">
+    <div className="theme-light relative isolate min-h-dvh overflow-x-clip bg-secondary-50">
       <Glow />
       <TopBar />
       <main>
@@ -366,7 +366,7 @@ function ForBusiness() {
                 ))}
               </ul>
               <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-                <SalesContact className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 font-semibold whitespace-nowrap text-white shadow-sm transition duration-150 hover:bg-brand-700 hover:shadow-md hover:shadow-brand-600/30 motion-safe:active:scale-[0.98]">
+                <SalesContact className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 font-semibold whitespace-nowrap text-white shadow-sm transition duration-150 hover:bg-brand-strong hover:shadow-md hover:shadow-brand-600/30 motion-safe:active:scale-[0.98]">
                   <Mail className="h-4.5 w-4.5" aria-hidden />
                   {tr('Quero no meu estabelecimento', 'Quero no meu negócio')}
                 </SalesContact>

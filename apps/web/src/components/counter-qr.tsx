@@ -83,7 +83,7 @@ export function CounterQr({ tenantName, storeName, url, logoUrl, color, fileName
 
   return (
     <div className="space-y-4">
-      <div className="mx-auto max-w-sm overflow-hidden rounded-3xl border-2 bg-white text-center shadow-sm" style={{ borderColor: color }}>
+      <div className="mx-auto max-w-sm theme-light overflow-hidden rounded-3xl border-2 bg-white text-center shadow-sm" style={{ borderColor: color }}>
         <div className="flex flex-col items-center gap-2 px-5 pt-5 pb-4 text-white" style={{ background: color }}>
           <TenantAvatar name={tenantName} logoUrl={logoUrl} color="rgba(255,255,255,0.25)" size={56} />
           <div>

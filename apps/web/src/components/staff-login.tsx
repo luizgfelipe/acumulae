@@ -48,8 +48,8 @@ export function StaffLogin({ area }: { area: StaffArea | 'plataforma' }) {
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-stone-100 px-5">
-      <div className="w-full max-w-sm rounded-3xl bg-white p-7 shadow-sm">
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-5">
+      <div className="w-full max-w-sm rounded-3xl bg-surface p-7 shadow-sm">
         <Logo />
         <h1 className="mt-6 text-xl font-bold">{TITLES[area]}</h1>
         <p className="mb-6 text-sm text-stone-600">

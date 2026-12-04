@@ -116,14 +116,14 @@ export default function ProfilePage() {
               className={cx(
                 'flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition sm:p-4',
                 active
-                  ? 'border-accent-600 bg-white shadow-sm'
-                  : 'border-stone-200 bg-white/60 hover:border-accent-600/50 hover:bg-white',
+                  ? 'border-accent-600 bg-surface shadow-sm'
+                  : 'border-stone-200 bg-surface/60 hover:border-accent-600/50 hover:bg-surface',
               )}
             >
               <span
                 className={cx(
                   'grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors',
-                  active ? 'bg-accent-600 text-white' : 'bg-accent-100 text-accent-700',
+                  active ? 'bg-accent-600 text-white dark:text-accent-100' : 'bg-accent-100 text-accent-700',
                 )}
               >
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

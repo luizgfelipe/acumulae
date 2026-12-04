@@ -65,7 +65,7 @@ export default function MyQrPage() {
         <p className="text-2xl font-bold">{me.name}</p>
         <p className="text-stone-500">{tr('Mostre este código no caixa', 'Mostre este código na caixa')}</p>
       </div>
-      <div className="rounded-3xl border-4 border-stone-900 bg-white p-5">
+      <div className="theme-light rounded-3xl border-4 border-stone-900 bg-white p-5">
         {qr ? (
           <QRCodeSVG value={qr.payload} size={260} level="M" marginSize={0} />
         ) : (

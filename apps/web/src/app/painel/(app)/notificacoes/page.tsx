@@ -207,7 +207,7 @@ export default function AnnouncementsPage() {
             )}
           </p>
         </div>
-        <p className="rounded-xl bg-white px-4 py-2 text-sm shadow-sm ring-1 ring-stone-200">
+        <p className="rounded-xl bg-surface px-4 py-2 text-sm shadow-sm ring-1 ring-stone-200">
           <span className="text-stone-500">Neste mês: </span>
           <span className="font-bold tabular-nums">
             {used}
@@ -236,7 +236,7 @@ export default function AnnouncementsPage() {
                     disabled={sending}
                     className={cx(
                       'relative flex items-start gap-3 rounded-xl border p-3 text-left transition duration-150',
-                      selected ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500' : 'border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50',
+                      selected ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500' : 'border-stone-200 bg-surface hover:border-stone-300 hover:bg-stone-50',
                       locked && 'opacity-70',
                     )}
                   >

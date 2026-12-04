@@ -44,7 +44,7 @@ function LockedModal({ onClose }: { onClose: () => void }) {
           <Button variant="ghost" onClick={onClose}>
             Fechar
           </Button>
-          <Link href="/painel/plano" className="inline-flex h-11 items-center justify-center rounded-xl bg-brand-600 px-4 font-semibold text-white transition-colors hover:bg-brand-700">
+          <Link href="/painel/plano" className="inline-flex h-11 items-center justify-center rounded-xl bg-brand-600 px-4 font-semibold text-white transition-colors hover:bg-brand-strong">
             {tr('Ver meu plano', 'Ver o meu plano')}
           </Link>
         </div>

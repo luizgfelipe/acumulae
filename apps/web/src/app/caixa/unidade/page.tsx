@@ -54,7 +54,7 @@ function ChooseStore() {
       {error && <Alert>{error}</Alert>}
       <div className="space-y-4">
         {me.workplaces.map((w) => (
-          <div key={w.tenantId} className="rounded-2xl border border-stone-200 bg-white p-4">
+          <div key={w.tenantId} className="rounded-2xl border border-stone-200 bg-surface p-4">
             <div className="mb-3 flex items-center gap-3">
               <TenantAvatar name={w.tenantName} logoUrl={w.logoUrl} color={w.primaryColor} size={40} />
               <div className="flex-1">

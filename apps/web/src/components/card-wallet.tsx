@@ -96,7 +96,7 @@ export function CardWallet({ cards, onRestore }: { cards: MembershipCard[]; onRe
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={tr('Buscar por estabelecimento ou recompensa', 'Pesquisar por estabelecimento ou recompensa')}
-                className="h-11 w-full rounded-xl border border-stone-300 bg-white pr-3 pl-9 text-base outline-none placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                className="h-11 w-full rounded-xl border border-stone-300 bg-surface pr-3 pl-9 text-base outline-none placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               />
             </label>
           )}
@@ -191,7 +191,7 @@ function ArchivedRow({
   const [busy, setBusy] = useState(false);
   const { shown } = cardDisplay(c);
   return (
-    <li className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white px-3 py-2.5">
+    <li className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-surface px-3 py-2.5">
       <Link href={`/cartao/${c.membershipId}`} className="flex min-w-0 flex-1 items-center gap-3">
         <TenantAvatar name={c.tenant.name} logoUrl={c.tenant.logoUrl} color={cardTheme(c.tenant).accent} size={36} />
         <span className="min-w-0">
@@ -298,7 +298,7 @@ function Segmented<T extends string>({
   options: Array<{ value: T; label: React.ReactNode }>;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-xl border border-stone-200 bg-white p-0.5 text-sm">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-xl border border-stone-200 bg-surface p-0.5 text-sm">
       {options.map((o) => (
         <button
           key={o.value}
@@ -308,7 +308,7 @@ function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={cx(
             'grid h-8 place-items-center rounded-[10px] px-2.5 font-medium whitespace-nowrap transition-colors sm:px-3',
-            value === o.value ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100',
+            value === o.value ? 'bg-stone-900 text-surface' : 'text-stone-600 hover:bg-stone-100',
           )}
         >
           {o.label}
@@ -373,9 +373,9 @@ function StackCard({
   const th = cardTheme(c.tenant);
   const { complete } = cardDisplay(c);
   const shell = cx(
-    'block w-full overflow-hidden rounded-2xl border-2 bg-white text-left transition-shadow',
-    raised ? 'shadow-[0_-6px_18px_-8px_rgba(28,25,23,0.35)]' : 'shadow-lg shadow-stone-900/10',
-    open && 'shadow-xl shadow-stone-900/15',
+    'theme-light block w-full overflow-hidden rounded-2xl border-2 bg-white text-left transition-shadow',
+    raised ? 'shadow-[0_-6px_18px_-8px_rgba(28,25,23,0.35)]' : 'shadow-lg shadow-black/10',
+    open && 'shadow-xl shadow-black/15',
     complete && 'card-complete',
   );
   const style = { borderColor: complete ? th.accent : th.border };
@@ -406,7 +406,7 @@ function CardTile({ card: c, showProgram }: { card: MembershipCard; showProgram:
     <Link
       href={`/cartao/${c.membershipId}`}
       className={cx(
-        'block overflow-hidden rounded-2xl border-2 bg-white shadow-lg shadow-stone-900/10 transition hover:shadow-xl active:scale-[0.99]',
+        'theme-light block overflow-hidden rounded-2xl border-2 bg-white shadow-lg shadow-black/10 transition hover:shadow-xl active:scale-[0.99]',
         complete && 'card-complete',
       )}
       style={{ borderColor: complete ? th.accent : th.border }}

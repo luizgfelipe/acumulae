@@ -1,6 +1,7 @@
 import { LOCALE, tr } from '@/lib/region';
 import type { Metadata, Viewport } from 'next';
 import { ServiceWorker } from '@/components/service-worker';
+import { THEME_INIT_SCRIPT } from '@/lib/theme-script';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -23,7 +24,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang={LOCALE}>
+    // O data-theme é posto pelo script abaixo antes da hidratação: por isso o suppressHydrationWarning.
+    <html lang={LOCALE} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-dvh font-sans antialiased">
         {children}
         <ServiceWorker />

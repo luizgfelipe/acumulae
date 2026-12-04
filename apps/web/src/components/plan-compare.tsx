@@ -101,10 +101,10 @@ export function PlanCompare() {
             <div
               key={p.code}
               className={cx(
-                'relative flex flex-col rounded-2xl border p-5 transition duration-200 ease-out hover:-translate-y-1 hover:shadow-lg hover:shadow-stone-900/10',
+                'relative flex flex-col rounded-2xl border p-5 transition duration-200 ease-out hover:-translate-y-1 hover:shadow-lg hover:shadow-black/10',
                 featured
-                  ? 'border-brand-400 bg-gradient-to-b from-brand-50 to-white shadow-md shadow-brand-600/15'
-                  : 'border-stone-200 bg-white shadow-sm',
+                  ? 'border-brand-400 bg-gradient-to-b from-brand-50 to-surface shadow-md shadow-brand-600/15'
+                  : 'border-stone-200 bg-surface shadow-sm',
                 mine && 'ring-2 ring-brand-500',
               )}
             >
@@ -159,8 +159,8 @@ export function PlanCompare() {
                   className={cx(
                     'mt-4 inline-flex h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold transition-colors',
                     featured
-                      ? 'bg-brand-600 text-white shadow-sm hover:bg-brand-700'
-                      : 'border border-stone-300 bg-white text-stone-800 hover:border-stone-400 hover:bg-stone-50',
+                      ? 'bg-brand-600 text-white shadow-sm hover:bg-brand-strong'
+                      : 'border border-stone-300 bg-surface text-stone-800 hover:border-stone-400 hover:bg-stone-50',
                   )}
                 >
                   Quero o {p.name}

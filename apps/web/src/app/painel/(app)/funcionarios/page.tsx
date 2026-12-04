@@ -100,7 +100,7 @@ export default function StaffPage() {
             role="tab"
             aria-selected={tab === key}
             onClick={() => setTab(key)}
-            className={cx('flex-1 rounded-lg px-3 py-2 transition-colors', tab === key ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900')}
+            className={cx('flex-1 rounded-lg px-3 py-2 transition-colors', tab === key ? 'bg-surface text-stone-900 shadow-sm dark:bg-stone-300' : 'text-stone-600 hover:text-stone-900')}
           >
             {label}
           </button>

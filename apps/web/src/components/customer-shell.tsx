@@ -36,7 +36,7 @@ export function CustomerShell({ children, unread = 0 }: { children: ReactNode; u
   const bellActive = pathname.startsWith('/notificacoes');
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col">
-      <header className="sticky top-0 z-10 flex items-center justify-between bg-stone-50/90 px-5 pt-5 pb-3 backdrop-blur">
+      <header className="sticky top-0 z-10 flex items-center justify-between bg-secondary-50/90 px-5 pt-5 pb-3 backdrop-blur">
         <Link href="/">
           <Logo />
         </Link>
@@ -53,7 +53,7 @@ export function CustomerShell({ children, unread = 0 }: { children: ReactNode; u
             <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
           </svg>
           {unread > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold leading-none text-white ring-2 ring-stone-50">
+            <span className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold leading-none text-white ring-2 ring-secondary-50">
               {unread > 99 ? '99+' : unread}
             </span>
           )}
@@ -61,7 +61,7 @@ export function CustomerShell({ children, unread = 0 }: { children: ReactNode; u
       </header>
       <main className="flex-1 px-5 pb-28">{children}</main>
       <InstallAfterSignup />
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur">
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-surface/95 backdrop-blur">
         <div className="mx-auto flex max-w-lg justify-around pt-2">
           {NAV.map((n) => {
             const active = n.href === '/' ? pathname === '/' || pathname.startsWith('/cartao') : pathname.startsWith(n.href);

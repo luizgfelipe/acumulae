@@ -19,7 +19,7 @@ export function CardPreview({
 }) {
   const th = cardTheme(brand);
   return (
-    <div className="overflow-hidden rounded-2xl border-2 bg-white text-left shadow-sm" style={{ borderColor: th.border }}>
+    <div className="overflow-hidden theme-light rounded-2xl border-2 bg-white text-left shadow-sm" style={{ borderColor: th.border }}>
       <div className={cx('flex items-center gap-2', compact ? 'px-2.5 py-2' : 'gap-3 px-4 py-3')} style={th.header}>
         {!compact && <TenantAvatar name={name} logoUrl={logoUrl} color="rgba(255,255,255,0.25)" size={40} />}
         <div className="min-w-0 flex-1">

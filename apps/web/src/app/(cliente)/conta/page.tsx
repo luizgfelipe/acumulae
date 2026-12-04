@@ -3,6 +3,7 @@
 import { ChevronDown, ChevronRight, KeyRound, LogOut, Trash2, TriangleAlert } from 'lucide-react';
 import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { useLoggedCustomer } from '@/components/customer-context';
+import { ThemePicker } from '@/components/theme-toggle';
 import { Alert, Button, Card, Field, Input, Modal, Switch, TenantAvatar } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { MembershipCard, logout } from '@/lib/customer';
@@ -180,6 +181,15 @@ export default function AccountPage() {
                 ))}
               </ul>
             )}
+          </Card>
+        </Section>
+
+        <Section
+          title="Aparência"
+          hint={tr('Automático acompanha o tema do seu aparelho.', 'Automático acompanha o tema do seu dispositivo.')}
+        >
+          <Card className="p-2">
+            <ThemePicker />
           </Card>
         </Section>
 

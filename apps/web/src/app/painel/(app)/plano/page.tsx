@@ -37,13 +37,13 @@ export default function PlanPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">
-          <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-white shadow-sm">
+          <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 to-brand-deep p-5 text-white shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm text-white/80">Plano contratado</p>
                 <p className="text-3xl font-extrabold">{plan.contracted.name}</p>
                 {plan.expired && (
-                  <p className="mt-1 inline-block rounded-lg bg-white px-2 py-0.5 text-sm font-medium text-red-700">
+                  <p className="mt-1 theme-light inline-block rounded-lg bg-white px-2 py-0.5 text-sm font-medium text-red-700">
                     {tr(`Vencido: valendo os recursos do plano ${plan.plan.name}`, `Expirado: estão em vigor os recursos do plano ${plan.plan.name}`)}
                   </p>
                 )}

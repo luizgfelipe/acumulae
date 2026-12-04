@@ -158,7 +158,7 @@ function AuditLog() {
                             </p>
                           )}
                           {r.payloadSummary !== null && (
-                            <pre className="max-h-64 overflow-auto rounded-lg bg-white p-3 font-mono whitespace-pre-wrap text-stone-700">
+                            <pre className="max-h-64 overflow-auto rounded-lg bg-surface p-3 font-mono whitespace-pre-wrap text-stone-700">
                               {JSON.stringify(r.payloadSummary, null, 2)}
                             </pre>
                           )}

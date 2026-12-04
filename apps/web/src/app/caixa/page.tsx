@@ -102,8 +102,8 @@ export default function PosPage() {
   const suspended = ctx.tenantStatus !== 'ACTIVE';
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-xl flex-col bg-stone-50">
-      <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-4 py-3">
+    <div className="mx-auto flex min-h-dvh max-w-xl flex-col bg-stone-50 dark:bg-canvas">
+      <header className="flex items-center gap-3 border-b border-stone-200 bg-surface px-4 py-3">
         <TenantAvatar name={ctx.tenantName} logoUrl={ctx.logoUrl} color={ctx.primaryColor} size={36} />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold leading-tight">{ctx.tenantName}</p>
@@ -325,7 +325,7 @@ function ProgramPicker({
             onClick={() => onChange(p.programId)}
             className={cx(
               'rounded-xl border px-3 py-2 text-sm font-semibold',
-              value === p.programId ? 'border-brand-600 bg-brand-600 text-white' : 'border-stone-300 bg-white text-stone-700',
+              value === p.programId ? 'border-brand-600 bg-brand-600 text-white' : 'border-stone-300 bg-surface text-stone-700',
             )}
           >
             {p.programName}
@@ -496,7 +496,7 @@ function CustomerStep({ view, onBack, onDone }: { view: CustomerView; onBack: ()
   return (
     <div className="space-y-4">
       <StepHeader title="Cliente" onBack={onBack} />
-      <div className="rounded-2xl border border-stone-200 bg-white p-5">
+      <div className="rounded-2xl border border-stone-200 bg-surface p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-2xl font-bold">{view.name}</p>
@@ -559,7 +559,7 @@ function CustomerStep({ view, onBack, onDone }: { view: CustomerView; onBack: ()
       )}
 
       {c.programActive ? (
-        <div className="rounded-2xl border border-stone-200 bg-white p-5">
+        <div className="rounded-2xl border border-stone-200 bg-surface p-5">
           {byValue ? (
             <>
               <label htmlFor="purchase" className="mb-3 block text-sm font-medium text-stone-700">
@@ -802,7 +802,7 @@ function CheckoutStep({ onBack, onDone }: { onBack: () => void; onDone: (f: Flas
       <div className="space-y-4 text-center">
         <StepHeader title={`QR temporário · ${tokenLabel(token)}`} onBack={cancel} />
         <p className="text-stone-600">{tr('Peça para o cliente apontar a câmera do celular.', 'Peça ao cliente para apontar a câmara do telemóvel.')}</p>
-        <div className="mx-auto w-fit rounded-3xl border-4 border-stone-900 bg-white p-4">
+        <div className="mx-auto w-fit theme-light rounded-3xl border-4 border-stone-900 bg-white p-4">
           <QRCodeSVG value={token.url} size={280} level="M" marginSize={0} />
         </div>
         <p className="flex items-center justify-center gap-2 text-stone-600">
@@ -824,7 +824,7 @@ function CheckoutStep({ onBack, onDone }: { onBack: () => void; onDone: (f: Flas
           'O cliente lê o código com a câmara do telemóvel. Se ainda não tiver conta, regista-se no momento e recebe o crédito.',
         )}
       </p>
-      <div className="rounded-2xl border border-stone-200 bg-white p-5">
+      <div className="rounded-2xl border border-stone-200 bg-surface p-5">
         {programs && programs.length > 1 && (
           <div className="mb-4">
             <ProgramPicker
@@ -892,7 +892,7 @@ function CheckoutStep({ onBack, onDone }: { onBack: () => void; onDone: (f: Flas
 function RecentList({ items }: { items: Recent[] }) {
   if (!items.length) return null;
   return (
-    <section className="rounded-2xl border border-stone-200 bg-white">
+    <section className="rounded-2xl border border-stone-200 bg-surface">
       <h3 className="border-b border-stone-100 px-4 py-3 text-sm font-semibold text-stone-700">{tr('Últimos lançamentos desta unidade', 'Últimos registos desta unidade')}</h3>
       <ul className="divide-y divide-stone-100">
         {items.map((r) => (

@@ -36,7 +36,7 @@ export const MoneyInput = forwardRef<
           const digits = e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, MAX_DIGITS);
           onCents(digits ? Number(digits) : null);
         }}
-        className="h-full w-full rounded-xl border border-stone-300 bg-white pr-4 pl-12 text-right tabular-nums outline-none placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-stone-100 disabled:text-stone-500"
+        className="h-full w-full rounded-xl border border-stone-300 bg-surface pr-4 pl-12 text-right tabular-nums outline-none placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-stone-100 disabled:text-stone-500"
       />
     </div>
   );

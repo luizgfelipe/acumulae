@@ -70,9 +70,9 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
 
   return (
     <PanelContext.Provider value={{ me, reload, plan: plan.data }}>
-      <div className="min-h-dvh bg-stone-100 md:flex">
+      <div className="min-h-dvh bg-canvas md:flex">
         {/* Mobile: barra superior com hambúrguer */}
-        <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-stone-200 bg-white px-4 py-3 md:hidden">
+        <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-stone-200 bg-surface px-4 py-3 md:hidden">
           {brand}
           <button
             onClick={() => setMenuOpen(true)}
@@ -90,7 +90,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
         {menuOpen && (
           <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true">
             <div className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
-            <div className="absolute inset-y-0 right-0 flex w-72 max-w-[85%] flex-col bg-white shadow-xl">
+            <div className="absolute inset-y-0 right-0 flex w-72 max-w-[85%] flex-col bg-surface shadow-xl">
               <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3">
                 {brand}
                 <button
@@ -107,7 +107,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
         )}
 
         {/* Desktop: barra lateral */}
-        <aside className="no-print hidden md:sticky md:top-0 md:flex md:h-dvh md:w-60 md:shrink-0 md:flex-col md:border-r md:border-stone-200 md:bg-white">
+        <aside className="no-print hidden md:sticky md:top-0 md:flex md:h-dvh md:w-60 md:shrink-0 md:flex-col md:border-r md:border-stone-200 md:bg-surface">
           <div className="px-4 py-4">{brand}</div>
           <SideMenu pathname={pathname} hasManyWorkplaces={me.workplaces.length > 1} userName={me.user.name} features={plan.data?.features} platform={!!me.user.platformRole} />
         </aside>

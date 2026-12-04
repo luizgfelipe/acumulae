@@ -145,7 +145,7 @@ function NotificationRow({ n, onOpen }: { n: AppNotification; onOpen: () => void
         ) : (
           <span className="block h-10 w-10 rounded-xl bg-stone-200" />
         )}
-        <span className={cx('absolute -right-1.5 -bottom-1.5 grid h-5 w-5 place-items-center rounded-full ring-2 ring-white', icon.className)}>
+        <span className={cx('absolute -right-1.5 -bottom-1.5 grid h-5 w-5 place-items-center rounded-full ring-2 ring-surface', icon.className)}>
           <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             {icon.path}
           </svg>

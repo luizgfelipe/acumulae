@@ -26,7 +26,7 @@ export default function ServicesPage() {
   return (
     <div className="space-y-6">
       {/* Abertura */}
-      <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-6 text-white shadow-sm sm:p-8">
+      <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 to-brand-deep p-6 text-white shadow-sm sm:p-8">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide">
           <Sparkles className="h-3.5 w-3.5" aria-hidden />
           Em breve
@@ -64,7 +64,7 @@ export default function ServicesPage() {
             type="button"
             onClick={() => setOpenKey(s.key)}
             aria-haspopup="dialog"
-            className="group flex flex-col rounded-2xl border border-stone-200 bg-white p-5 text-left shadow-sm outline-none transition duration-200 ease-out hover:-translate-y-1 hover:border-brand-300 hover:shadow-lg hover:shadow-stone-900/10 focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-100 motion-safe:active:translate-y-0 motion-safe:active:scale-[0.99]"
+            className="group flex flex-col rounded-2xl border border-stone-200 bg-surface p-5 text-left shadow-sm outline-none transition duration-200 ease-out hover:-translate-y-1 hover:border-brand-300 hover:shadow-lg hover:shadow-black/10 focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-100 motion-safe:active:translate-y-0 motion-safe:active:scale-[0.99]"
           >
             <div className="flex w-full items-start justify-between gap-3">
               <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl transition-transform duration-200 group-hover:scale-110 ${s.tone}`}>
@@ -168,8 +168,8 @@ export default function ServicesPage() {
 function ContactLink({ href, variant = 'solid', className, children }: { href: string; variant?: 'solid' | 'outline'; className?: string; children: string }) {
   const styles =
     variant === 'solid'
-      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-      : 'border border-emerald-600/30 bg-white text-emerald-700 hover:bg-emerald-50';
+      ? 'bg-emerald-600 text-white hover:bg-emerald-700 dark:hover:bg-emerald-500'
+      : 'border border-emerald-600/30 bg-surface text-emerald-700 hover:bg-emerald-50';
   return (
     <a
       href={href}

@@ -57,7 +57,7 @@ export default function DashboardPage() {
           </div>
           <Link
             href="/painel/programas"
-            className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 px-4 font-semibold text-white transition hover:bg-brand-700"
+            className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 px-4 font-semibold text-white transition hover:bg-brand-strong"
           >
             Ir para Programas
           </Link>
@@ -76,7 +76,7 @@ export default function DashboardPage() {
         href="/painel/qr"
         className="flex items-center gap-4 rounded-2xl border border-secondary-300 bg-secondary-100 p-4 transition-colors hover:bg-secondary-300/50 sm:p-5"
       >
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white text-accent-600 shadow-sm" aria-hidden>
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-surface text-accent-600 shadow-sm" aria-hidden>
           <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z" />
           </svg>
@@ -107,7 +107,7 @@ export default function DashboardPage() {
           </div>
           <Link
             href="/painel/servicos"
-            className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700"
+            className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-strong"
           >
             Conhecer e pedir
           </Link>
@@ -117,7 +117,7 @@ export default function DashboardPage() {
             <li key={s.key} className="sm:last:odd:col-span-2">
               <Link
                 href={`/painel/servicos#${s.key}`}
-                className="flex h-full items-center gap-3 rounded-xl bg-white p-3 shadow-sm transition hover:shadow-md"
+                className="flex h-full items-center gap-3 rounded-xl bg-surface p-3 shadow-sm transition hover:shadow-md"
               >
                 <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${s.tone}`}>
                   <s.icon className="h-5 w-5" aria-hidden />
