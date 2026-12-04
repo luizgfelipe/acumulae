@@ -28,6 +28,7 @@ import { tr } from '../common/region';
 import { LoyaltyService, pluralize, summarize } from '../loyalty/loyalty.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { InvitesService } from '../staff/invites.service';
+import { periodFigures } from './insights.service';
 
 export const brandingUpdateSchema = z
   .object({
@@ -106,16 +107,8 @@ export class AdminService {
   async dashboard(ctx: AdminCtx) {
     const t = ctx.tenantId;
     const since = startOfMonthLocal();
-    const [members, newMembers, credits, reversedCredits, visits, unlocked, redeemed, available] = await Promise.all([
-      // Clientes distintos (um cliente pode ter cartão em mais de um programa).
-      this.prisma.membership.groupBy({ by: ['customerId'], where: { tenantId: t } }).then((r) => r.length),
-      this.prisma.membership.groupBy({ by: ['customerId'], where: { tenantId: t }, _min: { createdAt: true } })
-        .then((r) => r.filter((x) => x._min.createdAt && x._min.createdAt >= since).length),
-      this.prisma.ledgerEntry.aggregate({ where: { tenantId: t, type: 'CREDITO', createdAt: { gte: since } }, _sum: { quantity: true } }),
-      this.prisma.ledgerEntry.aggregate({ where: { tenantId: t, type: 'ESTORNO_CREDITO', createdAt: { gte: since } }, _sum: { quantity: true } }),
-      this.prisma.ledgerEntry.count({ where: { tenantId: t, type: 'CREDITO', createdAt: { gte: since }, reversedBy: { is: null } } }),
-      this.prisma.reward.count({ where: { tenantId: t, createdAt: { gte: since }, status: { not: 'ESTORNADA' } } }),
-      this.prisma.reward.count({ where: { tenantId: t, status: 'RESGATADA', redeemedAt: { gte: since } } }),
+    const [f, available] = await Promise.all([
+      periodFigures(this.prisma, t, since),
       this.prisma.reward.count({ where: { tenantId: t, status: 'DISPONIVEL' } }),
     ]);
     const active = await this.loyalty.activePrograms(this.prisma, t);
@@ -123,12 +116,12 @@ export class AdminService {
     const unitLabelPlural = active.length === 1 ? pluralize(active[0].unitLabel, active[0].unitLabelPlural) : tr('selos', 'carimbos');
     return {
       since,
-      members,
-      newMembersThisMonth: newMembers,
-      stampsThisMonth: (credits._sum.quantity ?? 0) + (reversedCredits._sum.quantity ?? 0),
-      visitsThisMonth: visits,
-      rewardsUnlockedThisMonth: unlocked,
-      rewardsRedeemedThisMonth: redeemed,
+      members: f.members,
+      newMembersThisMonth: f.newMembers,
+      stampsThisMonth: f.stamps,
+      visitsThisMonth: f.entries,
+      rewardsUnlockedThisMonth: f.rewardsUnlocked,
+      rewardsRedeemedThisMonth: f.rewardsRedeemed,
       rewardsAvailableNow: available,
       unitLabelPlural,
       activePrograms: active.length,

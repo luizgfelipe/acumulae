@@ -21,6 +21,7 @@ import {
   storeCreateSchema,
   storeUpdateSchema,
 } from './admin.service';
+import { InsightsService, insightsQuerySchema } from './insights.service';
 import { ProgramsService, programCreateSchema, programInputSchema } from './programs.service';
 import { ExportQuery, ReportsService, birthdaysQuerySchema, exportQuerySchema, inactiveQuerySchema, staffReportQuerySchema } from './reports.service';
 
@@ -36,6 +37,7 @@ export class AdminController {
     private readonly admin: AdminService,
     private readonly programsSvc: ProgramsService,
     private readonly reports: ReportsService,
+    private readonly insightsSvc: InsightsService,
     private readonly cep: CepService,
   ) {}
 
@@ -48,6 +50,12 @@ export class AdminController {
   @Get('dashboard')
   dashboard(@CurrentStaff() s: TenantStaff) {
     return this.admin.dashboard(ctxOf(s));
+  }
+
+  /** Indicadores de retorno (Profissional e Rede): novos x recorrentes mês a mês, intervalo entre visitas e comparação com o mês anterior. */
+  @Get('insights')
+  insights(@CurrentStaff() s: TenantStaff, @Query(new ZodPipe(insightsQuerySchema)) q: z.infer<typeof insightsQuerySchema>) {
+    return this.insightsSvc.insights(ctxOf(s), q);
   }
 
   // ───────────── Programas (limite de ativos definido pelo plano) ─────────────

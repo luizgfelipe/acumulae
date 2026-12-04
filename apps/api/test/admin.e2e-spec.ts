@@ -73,6 +73,67 @@ describe('Indicadores do mês', () => {
   });
 });
 
+describe('Indicadores de retorno (Profissional)', () => {
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
+  const monthSp = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d).slice(0, 7);
+
+  it('Essencial não tem os indicadores de retorno', async () => {
+    const { pos } = await setup({ plan: 'ESSENCIAL' });
+    const r = await pos.get('/api/admin/insights').expect(403);
+    expect(r.body.code).toBe('PLAN_FEATURE_UNAVAILABLE');
+  });
+
+  it('novos x recorrentes por mês e intervalo entre visitas, com visita = um dia por cliente e sem os estornados', async () => {
+    const { pos } = await setup({ plan: 'PROFISSIONAL' });
+    const ref = async () => (await resolveQr(pos, await personalQr((await customerAgent(app)).agent))).customerRef;
+    const [a, b, c] = [await ref(), await ref(), await ref()];
+
+    // A: veio há 70 e há 40 dias (lançamentos levados para o passado) e duas vezes hoje, que valem uma visita.
+    const old1 = await credit(pos, a, 1).expect(201);
+    const old2 = await credit(pos, a, 1).expect(201);
+    await prisma.ledgerEntry.update({ where: { id: old1.body.entryId }, data: { createdAt: daysAgo(70) } });
+    await prisma.ledgerEntry.update({ where: { id: old2.body.entryId }, data: { createdAt: daysAgo(40) } });
+    await credit(pos, a, 1).expect(201);
+    await credit(pos, a, 2).expect(201);
+    // B: primeira visita hoje. C: lançamento estornado não é visita.
+    await credit(pos, b, 1).expect(201);
+    const wrong = await credit(pos, c, 1).expect(201);
+    await pos.post(`/api/admin/ledger/${wrong.body.entryId}/reverse`).send({ reason: 'Erro' }).expect(200);
+
+    const r = await pos.get('/api/admin/insights').expect(200);
+    const now = monthSp(new Date());
+    expect(r.body.months).toBe(6);
+    expect(r.body.currentMonth).toBe(now);
+    expect(r.body.series).toHaveLength(6);
+    expect(r.body.series[5]).toEqual({ month: now, visits: 2, customers: 2, newCustomers: 1, returningCustomers: 1 });
+    const total = (k: string) => r.body.series.reduce((s: number, m: Record<string, number>) => s + m[k], 0);
+    expect(total('visits')).toBe(4);
+    // A é nova só no mês da primeira visita; depois disso é recorrente.
+    expect(r.body.series.find((m: { month: string }) => m.month === monthSp(daysAgo(70)))).toMatchObject({ newCustomers: 1 });
+    expect(total('newCustomers')).toBe(2);
+
+    // Retornos de A: 30 dias (70 → 40) e 40 dias (40 → hoje).
+    expect(r.body.interval).toMatchObject({ medianDays: 35, returns: 2, customers: 1 });
+    expect(r.body.interval.buckets.map((x: { count: number }) => x.count)).toEqual([0, 0, 1, 1, 0]);
+
+    // Mês corrente até agora: os mesmos números do painel, mais as visitas.
+    const d = await pos.get('/api/admin/dashboard').expect(200);
+    expect(r.body.comparison.current).toMatchObject({
+      stamps: d.body.stampsThisMonth,
+      entries: d.body.visitsThisMonth,
+      newMembers: d.body.newMembersThisMonth,
+      visits: 2,
+      customers: 2,
+      newCustomers: 1,
+      returningCustomers: 1,
+    });
+    expect(r.body.comparison.previousMonth).toBe(monthSp(new Date(new Date(`${now}-01T12:00:00Z`).getTime() - 86_400_000)));
+
+    expect((await pos.get('/api/admin/insights?months=12').expect(200)).body.series).toHaveLength(12);
+    await pos.get('/api/admin/insights?months=3').expect(400);
+  });
+});
+
 describe('Clientes (RN-80, seção 10)', () => {
   it('sem consentimento de marketing, telefone mascarado e sem e-mail/nascimento; com consentimento, completos', async () => {
     const { pos } = await setup();
