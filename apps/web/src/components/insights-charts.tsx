@@ -1,10 +1,11 @@
 'use client';
 
 import { ComponentProps, ReactNode, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, LabelList, Rectangle, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, Rectangle, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card } from '@/components/ui';
 import { Insights, InsightsMonth, bucketLabel, bucketShort, monthLong, monthName, monthTick, sharePct } from '@/lib/insights';
-import { LOCALE } from '@/lib/region';
+import { WEEKDAYS } from '@/lib/format';
+import { LOCALE, tr } from '@/lib/region';
 
 /**
  * Gráficos dos indicadores de retorno. Fica num arquivo à parte para a biblioteca de gráficos só ser baixada
@@ -190,7 +191,286 @@ export default function InsightsCharts({ data }: { data: Insights }) {
           <NumbersTable head={['Intervalo', 'Retornos', 'Parte']} rows={buckets.map((b) => [b.label, b.count, b.shareLabel])} />
         )}
       </ChartCard>
+
+      <RetentionCard data={data} animate={animate} />
+      <FrequencyCard data={data} />
+      <RewardsCard data={data} animate={animate} />
+      <HeatmapCard data={data} />
     </div>
+  );
+}
+
+function Legend({ items, line }: { items: Array<{ label: string; swatch: string }>; line?: boolean }) {
+  return (
+    <ul className="flex gap-4 text-xs text-stone-600">
+      {items.map((s) => (
+        <li key={s.label} className="flex items-center gap-1.5">
+          <span className={`${line ? 'h-0.5 w-3.5 rounded-full' : 'h-2.5 w-2.5 rounded-sm'} ${s.swatch}`} aria-hidden />
+          {s.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const RETURN = {
+  d30: { label: 'Em até 30 dias', color: 'var(--color-chart-return30)', swatch: 'bg-chart-return30' },
+  d60: { label: 'Em até 60 dias', color: 'var(--color-chart-returning)', swatch: 'bg-chart-returning' },
+};
+
+interface CohortRow {
+  month: string;
+  customers: number;
+  returned30: number;
+  returned60: number;
+  /** % de quem voltou; null enquanto o mês não fechou (ou sem clientes). */
+  rate30: number | null;
+  rate60: number | null;
+  /** % até agora, nos meses que ainda não fecharam. */
+  sofar30: number | null;
+  sofar60: number | null;
+}
+
+/** Dos clientes que entraram em cada mês, quantos voltaram em 30 e em 60 dias. A linha para onde o mês ainda não fechou. */
+function RetentionCard({ data, animate }: { data: Insights; animate: boolean }) {
+  const rows: CohortRow[] = data.cohorts.map((c) => {
+    const p30 = sharePct(c.returned30, c.customers);
+    const p60 = sharePct(c.returned60, c.customers);
+    return {
+      month: c.month,
+      customers: c.customers,
+      returned30: c.returned30,
+      returned60: c.returned60,
+      rate30: c.closed30 ? p30 : null,
+      rate60: c.closed60 ? p60 : null,
+      sofar30: c.closed30 ? null : p30,
+      sofar60: c.closed60 ? null : p60,
+    };
+  });
+  const hasData = rows.some((r) => r.rate30 !== null);
+  const pct = (v: number | null, sofar: number | null) => (v !== null ? `${v}%` : sofar !== null ? `${sofar}% até agora` : '—');
+  const dot = { r: 4, stroke: 'var(--color-surface)', strokeWidth: 2 };
+
+  return (
+    <ChartCard
+      title="Quem veio a primeira vez e voltou"
+      subtitle="Dos clientes que fizeram a primeira visita em cada mês, quantos voltaram. Os meses mais recentes ainda estão em andamento."
+      legend={<Legend line items={[RETURN.d60, RETURN.d30]} />}
+    >
+      {hasData ? (
+        <div className="mt-4 h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+              <CartesianGrid vertical={false} stroke="var(--color-stone-200)" />
+              <XAxis dataKey="month" tickFormatter={monthTick} tickLine={false} axisLine={{ stroke: 'var(--color-stone-300)' }} tick={AXIS_TICK} minTickGap={4} />
+              <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickLine={false} axisLine={false} tick={AXIS_TICK} width={40} tickFormatter={(v: number) => `${v}%`} />
+              <Tooltip cursor={{ stroke: 'var(--color-stone-300)' }} content={(p: TipProps<CohortRow>) => <CohortTip {...p} pct={pct} />} />
+              <Line dataKey="rate60" name={RETURN.d60.label} stroke={RETURN.d60.color} strokeWidth={2} dot={{ ...dot, fill: RETURN.d60.color }} activeDot={{ r: 5 }} isAnimationActive={animate} />
+              <Line dataKey="rate30" name={RETURN.d30.label} stroke={RETURN.d30.color} strokeWidth={2} dot={{ ...dot, fill: RETURN.d30.color }} activeDot={{ r: 5 }} isAnimationActive={animate} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      ) : (
+        <Empty>Ainda não deu tempo de medir: o número aparece 30 dias depois do fim do primeiro mês com clientes novos.</Empty>
+      )}
+      {hasData && (
+        <NumbersTable
+          head={['Mês da 1ª visita', 'Clientes novos', 'Voltaram em 30 dias', 'Voltaram em 60 dias']}
+          rows={rows.map((r) => [monthLong(r.month), r.customers, pct(r.rate30, r.sofar30), pct(r.rate60, r.sofar60)])}
+        />
+      )}
+    </ChartCard>
+  );
+}
+
+function CohortTip({ active, payload, pct }: TipProps<CohortRow> & { pct: (v: number | null, sofar: number | null) => string }) {
+  const c = payload?.[0]?.payload;
+  if (!active || !c) return null;
+  return (
+    <TooltipBox title={`1ª visita em ${monthLong(c.month)}`}>
+      <TooltipRow label="Clientes novos" value={n(c.customers)} />
+      <div className="mt-1 border-t border-stone-200 pt-1">
+        <TooltipRow swatch={RETURN.d30.swatch} label="Voltaram em 30 dias" value={`${n(c.returned30)} · ${pct(c.rate30, c.sofar30)}`} />
+        <TooltipRow swatch={RETURN.d60.swatch} label="Voltaram em 60 dias" value={`${n(c.returned60)} · ${pct(c.rate60, c.sofar60)}`} />
+      </div>
+    </TooltipBox>
+  );
+}
+
+/** Quantas vezes cada cliente veio no mês escolhido no topo da tela. */
+function FrequencyCard({ data }: { data: Insights }) {
+  const f = data.frequency;
+  const total = f.once + f.few + f.many;
+  const rows = [
+    { label: '1 vez', count: f.once },
+    { label: '2 a 3 vezes', count: f.few },
+    { label: '4 vezes ou mais', count: f.many },
+  ];
+  return (
+    <ChartCard
+      title={`Quantas vezes o cliente veio em ${monthName(f.month)}`}
+      subtitle={f.month === data.currentMonth ? 'Clientes do mês pelo número de visitas, até agora. Segue o mês escolhido no topo.' : 'Clientes do mês pelo número de visitas. Segue o mês escolhido no topo.'}
+    >
+      {total > 0 ? (
+        <ul className="mt-6 space-y-5">
+          {rows.map((r) => {
+            const share = sharePct(r.count, total) ?? 0;
+            return (
+              <li key={r.label}>
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="font-medium text-stone-800">{r.label}</span>
+                  <span className="tabular-nums text-stone-600">
+                    <span className="font-semibold text-stone-900">{share}%</span> · {n(r.count)} {r.count === 1 ? 'cliente' : 'clientes'}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 rounded-full bg-stone-100" aria-hidden>
+                  {r.count > 0 && <div className="h-2 rounded-full bg-chart-returning" style={{ width: `${Math.max(share, 1)}%` }} />}
+                </div>
+              </li>
+            );
+          })}
+          <li className="text-xs text-stone-500">
+            {n(total)} {total === 1 ? 'cliente veio' : 'clientes vieram'} em {monthName(f.month)}.
+          </li>
+        </ul>
+      ) : (
+        <Empty>Nenhuma visita em {monthName(f.month)}.</Empty>
+      )}
+    </ChartCard>
+  );
+}
+
+const REWARD = {
+  unlocked: { label: tr('Liberadas', 'Desbloqueadas'), color: 'var(--color-chart-unlocked)', swatch: 'bg-chart-unlocked' },
+  redeemed: { label: 'Resgatadas', color: 'var(--color-chart-redeemed)', swatch: 'bg-chart-redeemed' },
+};
+
+type RewardRow = Insights['rewards']['series'][number];
+
+function RewardsCard({ data, animate }: { data: Insights; animate: boolean }) {
+  const r = data.rewards;
+  const hasData = r.series.some((m) => m.unlocked > 0 || m.redeemed > 0);
+  const redeemedShare = sharePct(r.redeemedOfUnlocked, r.unlocked);
+  const dias = (v: number | null) => (v === null ? '—' : v === 1 ? '1 dia' : `${n(v)} dias`);
+  const stats = [
+    { label: 'Para completar o cartão', value: dias(r.daysToComplete) },
+    { label: tr('Entre liberar e resgatar', 'Entre desbloquear e resgatar'), value: dias(r.daysToRedeem) },
+    { label: 'Já resgatadas', value: redeemedShare === null ? '—' : `${redeemedShare}%` },
+  ];
+  return (
+    <ChartCard
+      title="Recompensas"
+      subtitle={`${tr('Liberadas', 'Desbloqueadas')} e resgatadas em cada mês. Os tempos são a mediana dos últimos ${data.months} meses.`}
+      legend={<Legend items={[REWARD.unlocked, REWARD.redeemed]} />}
+    >
+      {hasData ? (
+        <>
+          <dl className="mt-4 grid grid-cols-3 gap-3">
+            {stats.map((s) => (
+              <div key={s.label}>
+                <dt className="text-xs leading-snug text-stone-500">{s.label}</dt>
+                <dd className="text-lg font-bold text-stone-900">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-3 h-48">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={r.series} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barGap={2}>
+                <CartesianGrid vertical={false} stroke="var(--color-stone-200)" />
+                <XAxis dataKey="month" tickFormatter={monthTick} tickLine={false} axisLine={{ stroke: 'var(--color-stone-300)' }} tick={AXIS_TICK} minTickGap={4} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={AXIS_TICK} width={36} tickFormatter={n} />
+                <Tooltip cursor={{ fill: 'var(--color-stone-100)' }} content={(p: TipProps<RewardRow>) => <RewardTip {...p} />} />
+                <Bar dataKey="unlocked" name={REWARD.unlocked.label} fill={REWARD.unlocked.color} radius={[4, 4, 0, 0]} maxBarSize={16} isAnimationActive={animate} />
+                <Bar dataKey="redeemed" name={REWARD.redeemed.label} fill={REWARD.redeemed.color} radius={[4, 4, 0, 0]} maxBarSize={16} isAnimationActive={animate} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <NumbersTable head={['Mês', REWARD.unlocked.label, REWARD.redeemed.label]} rows={r.series.map((m) => [monthLong(m.month), m.unlocked, m.redeemed])} />
+        </>
+      ) : (
+        <Empty>Nenhuma recompensa no período. O gráfico aparece quando o primeiro cliente completar o cartão.</Empty>
+      )}
+    </ChartCard>
+  );
+}
+
+function RewardTip({ active, payload }: TipProps<RewardRow>) {
+  const m = payload?.[0]?.payload;
+  if (!active || !m) return null;
+  return (
+    <TooltipBox title={monthLong(m.month)}>
+      <TooltipRow swatch={REWARD.unlocked.swatch} label={REWARD.unlocked.label} value={n(m.unlocked)} />
+      <TooltipRow swatch={REWARD.redeemed.swatch} label={REWARD.redeemed.label} value={n(m.redeemed)} />
+    </TooltipBox>
+  );
+}
+
+/** Visitas por dia da semana e hora: quanto mais escuro o quadrado, mais movimento. */
+function HeatmapCard({ data }: { data: Insights }) {
+  const cells = data.heatmap;
+  const max = Math.max(0, ...cells.map((c) => c.visits));
+  const hours = cells.map((c) => c.hour);
+  const from = Math.min(...hours);
+  const to = Math.max(...hours);
+  const cols = cells.length ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : [];
+  const at = new Map(cells.map((c) => [`${c.weekday}-${c.hour}`, c.visits]));
+  const peak = cells.reduce<(typeof cells)[number] | null>((best, c) => (!best || c.visits > best.visits ? c : best), null);
+  const day = (w: number) => WEEKDAYS.find((d) => d.value === w)!;
+  // Com muitas horas, mostra o rótulo de duas em duas para não encavalar.
+  const step = cols.length > 12 ? 2 : 1;
+  const shade = (v: number) => (v ? `color-mix(in oklab, var(--color-chart-returning) ${Math.round(15 + 85 * (v / max))}%, var(--color-stone-100))` : 'var(--color-stone-100)');
+
+  return (
+    <ChartCard title="Quando os clientes aparecem" subtitle={`Visitas por dia da semana e hora, nos últimos ${data.months} meses.`}>
+      {peak ? (
+        <>
+          <p className="mt-4 text-sm text-stone-700">
+            Maior movimento: <span className="font-semibold text-stone-900">{day(peak.weekday).label}, às {peak.hour}h</span> ({n(peak.visits)}{' '}
+            {peak.visits === 1 ? 'visita' : 'visitas'}).
+          </p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full border-separate border-spacing-0.5 text-xs text-stone-500">
+              <thead>
+                <tr>
+                  <th className="w-9" />
+                  {cols.map((h, i) => (
+                    <th key={h} scope="col" className="min-w-5 pb-0.5 text-center font-normal tabular-nums">
+                      <span className={i % step ? 'sr-only' : ''}>{h}h</span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {WEEKDAYS.map((d) => (
+                  <tr key={d.value}>
+                    <th scope="row" className="pr-1 text-left font-normal">
+                      {d.short}
+                    </th>
+                    {cols.map((h) => {
+                      const v = at.get(`${d.value}-${h}`) ?? 0;
+                      return (
+                        <td key={h} className="h-7 rounded" style={{ background: shade(v) }} title={`${d.label}, ${h}h: ${n(v)} ${v === 1 ? 'visita' : 'visitas'}`}>
+                          <span className="sr-only">{n(v)}</span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 flex items-center justify-end gap-1.5 text-xs text-stone-500" aria-hidden>
+            menos
+            {[0, max * 0.25, max * 0.5, max * 0.75, max].map((v, i) => (
+              <span key={i} className="h-3 w-3 rounded-sm" style={{ background: shade(v) }} />
+            ))}
+            mais
+          </p>
+        </>
+      ) : (
+        <Empty>Ainda não há visitas no período.</Empty>
+      )}
+    </ChartCard>
   );
 }
 

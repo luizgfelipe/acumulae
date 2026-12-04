@@ -37,6 +37,21 @@ export interface Insights {
     customers: number;
     buckets: Array<{ from: number; to: number | null; count: number }>;
   };
+  /** Retorno depois da primeira visita, por mês de entrada. `closed30`/`closed60`: todos já tiveram 30/60 dias para voltar. */
+  cohorts: Array<{ month: string; customers: number; returned30: number; returned60: number; closed30: boolean; closed60: boolean }>;
+  /** Clientes do mês escolhido por número de visitas no mês: 1, 2 a 3, 4 ou mais. */
+  frequency: { month: string; once: number; few: number; many: number };
+  rewards: {
+    series: Array<{ month: string; unlocked: number; redeemed: number }>;
+    /** Medianas, em dias; null = sem recompensa no período. */
+    daysToComplete: number | null;
+    daysToRedeem: number | null;
+    /** Das liberadas no período, quantas já foram resgatadas. */
+    unlocked: number;
+    redeemedOfUnlocked: number;
+  };
+  /** Visitas por dia da semana (1 = segunda … 7 = domingo) e hora; só as combinações com visita. */
+  heatmap: Array<{ weekday: number; hour: number; visits: number }>;
 }
 
 const monthDate = (month: string) => new Date(`${month}-15T12:00:00Z`);
