@@ -251,7 +251,7 @@ export class InsightsService {
         FROM st JOIN customers c ON c.id = st.customer_id AND c.status = 'ACTIVE'
         WHERE (${today}::date - st.last_day) > GREATEST(${RISK_FACTOR} * st.usual, ${RISK_MIN_DAYS})
           AND (${today}::date - st.last_day) <= ${RISK_MAX_DAYS}
-        ORDER BY st.visits DESC, st.last_day DESC, c.id
+        ORDER BY st.last_day DESC, st.visits DESC, c.id
         LIMIT ${RISK_SHOWN}`,
     ]);
     const spendBy = new Map(spendRows.map((r) => [r.month, r]));
@@ -352,7 +352,7 @@ export class InsightsService {
           closed: a.createdAt.getTime() + windowMs <= Date.now(),
         })),
       },
-      /** Clientes que passaram do dobro do próprio intervalo habitual (os de mais visitas primeiro; `total` conta todos). */
+      /** Clientes que passaram do dobro do próprio intervalo habitual (os que sumiram há menos tempo primeiro, que são os mais fáceis de trazer de volta; `total` conta todos). */
       atRisk: {
         total: Number(riskRows[0]?.total ?? 0),
         maxDays: RISK_MAX_DAYS,
