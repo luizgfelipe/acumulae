@@ -1,0 +1,65 @@
+import { LOCALE } from './region';
+
+/** Resposta de GET /api/admin/insights (Profissional e Rede). Visita = um dia com lançamento, por cliente. */
+export interface InsightsMonth {
+  /** "AAAA-MM". */
+  month: string;
+  visits: number;
+  customers: number;
+  /** Primeira visita no estabelecimento foi neste mês. */
+  newCustomers: number;
+  /** Já tinham vindo antes deste mês. */
+  returningCustomers: number;
+}
+
+export interface InsightsPeriod {
+  newMembers: number;
+  stamps: number;
+  entries: number;
+  rewardsUnlocked: number;
+  rewardsRedeemed: number;
+  visits: number;
+  customers: number;
+  newCustomers: number;
+  returningCustomers: number;
+}
+
+export interface Insights {
+  months: 6 | 12;
+  currentMonth: string;
+  series: InsightsMonth[];
+  /** Mês corrente até agora contra o mesmo trecho do mês anterior. */
+  comparison: { previousMonth: string; current: InsightsPeriod; previous: InsightsPeriod };
+  interval: {
+    /** Metade dos retornos acontece em até N dias; null = ninguém voltou no período. */
+    medianDays: number | null;
+    returns: number;
+    customers: number;
+    buckets: Array<{ from: number; to: number | null; count: number }>;
+  };
+}
+
+const monthDate = (month: string) => new Date(`${month}-15T12:00:00Z`);
+
+/** "2026-12" → "dez". */
+export const monthShort = (month: string) => monthDate(month).toLocaleDateString(LOCALE, { month: 'short', timeZone: 'UTC' }).replace('.', '');
+
+/** "2026-12" → "dezembro". */
+export const monthName = (month: string) => monthDate(month).toLocaleDateString(LOCALE, { month: 'long', timeZone: 'UTC' });
+
+/** "2026-12" → "dezembro de 2026". */
+export const monthLong = (month: string) => monthDate(month).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** Rótulo do eixo: o ano aparece no primeiro mês e em cada janeiro ("jan/27"). */
+export const monthTick = (month: string, index: number) => (index === 0 || month.endsWith('-01') ? `${monthShort(month)}/${month.slice(2, 4)}` : monthShort(month));
+
+export const bucketLabel = (b: { from: number; to: number | null }) => (b.to === null ? `mais de ${b.from - 1} dias` : b.from === 1 ? `até ${b.to} dias` : `${b.from} a ${b.to} dias`);
+
+/** Rótulo curto do eixo (a unidade, dias, está no subtítulo do gráfico): "até 7", "8–15", "61+". */
+export const bucketShort = (b: { from: number; to: number | null }) => (b.to === null ? `${b.from}+` : b.from === 1 ? `até ${b.to}` : `${b.from}–${b.to}`);
+
+/** Variação em % (arredondada); null quando não há base de comparação. */
+export const changePct = (current: number, previous: number) => (previous > 0 ? Math.round(((current - previous) / previous) * 100) : null);
+
+/** Parte de um todo em % (arredondada); null com o todo zerado. */
+export const sharePct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : null);

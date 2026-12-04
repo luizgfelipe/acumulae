@@ -3,10 +3,13 @@
 import { LOCALE, tr } from '@/lib/region';
 import { Sparkles } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
+import { Delta, InsightsSection } from '@/components/insights';
 import { usePanel } from '@/components/panel-context';
 import { Alert, Card, FullPageSpinner } from '@/components/ui';
 import { staffApi } from '@/lib/api';
 import { formatDate } from '@/lib/format';
+import { Insights, monthName } from '@/lib/insights';
 import { UPCOMING_SERVICES } from '@/lib/services';
 import { useLoad } from '@/lib/use-load';
 
@@ -24,17 +27,33 @@ interface Dashboard {
 }
 
 export default function DashboardPage() {
-  const { me } = usePanel();
+  const { me, plan } = usePanel();
   const { data, error } = useLoad(() => staffApi<Dashboard>('/api/admin/dashboard'), []);
+  // Indicadores de retorno e variação contra o mês anterior: só nos planos com relatórios. Sem eles, o painel fica como sempre foi.
+  const reports = !!plan?.features.reports;
+  const [months, setMonths] = useState<6 | 12>(6);
+  const insights = useLoad(() => (reports ? staffApi<Insights>(`/api/admin/insights?months=${months}`) : Promise.resolve(null)), [reports, months]);
 
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <FullPageSpinner />;
 
-  const tiles = [
-    { label: 'Clientes vinculados', value: data.members, hint: `+${data.newMembersThisMonth} este mês` },
-    { label: `${cap(data.unitLabelPlural)} no mês`, value: data.stampsThisMonth, hint: tr(`${data.visitsThisMonth} lançamentos`, `${data.visitsThisMonth} registos`) },
-    { label: tr('Recompensas liberadas no mês', 'Recompensas desbloqueadas no mês'), value: data.rewardsUnlockedThisMonth },
-    { label: 'Recompensas resgatadas no mês', value: data.rewardsRedeemedThisMonth },
+  const cmp = reports ? insights.data?.comparison : undefined;
+  const vs = cmp ? monthName(cmp.previousMonth) : '';
+  // `delta`: número do mês até agora e o do mesmo trecho do mês anterior.
+  const tiles: Array<{ label: string; value: number; hint?: string; delta?: [number, number] }> = [
+    { label: 'Clientes vinculados', value: data.members, hint: `+${data.newMembersThisMonth} este mês`, delta: cmp && [cmp.current.newMembers, cmp.previous.newMembers] },
+    {
+      label: `${cap(data.unitLabelPlural)} no mês`,
+      value: data.stampsThisMonth,
+      hint: tr(`${data.visitsThisMonth} lançamentos`, `${data.visitsThisMonth} registos`),
+      delta: cmp && [cmp.current.stamps, cmp.previous.stamps],
+    },
+    {
+      label: tr('Recompensas liberadas no mês', 'Recompensas desbloqueadas no mês'),
+      value: data.rewardsUnlockedThisMonth,
+      delta: cmp && [cmp.current.rewardsUnlocked, cmp.previous.rewardsUnlocked],
+    },
+    { label: 'Recompensas resgatadas no mês', value: data.rewardsRedeemedThisMonth, delta: cmp && [cmp.current.rewardsRedeemed, cmp.previous.rewardsRedeemed] },
     { label: 'Recompensas a resgatar', value: data.rewardsAvailableNow, hint: 'disponíveis agora' },
   ];
 
@@ -42,7 +61,9 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Olá, {me.user.name.split(' ')[0]}!</h1>
-        <p className="text-stone-600">Resumo desde {formatDate(data.since)}.</p>
+        <p className="text-stone-600">
+          Resumo desde {formatDate(data.since)}.{cmp && ` As variações comparam com o mesmo período de ${vs}.`}
+        </p>
       </div>
       {data.activePrograms === 0 && (
         <div className="flex flex-col gap-3 rounded-2xl border-2 border-brand-200 bg-brand-50 p-5 sm:flex-row sm:items-center">
@@ -69,9 +90,12 @@ export default function DashboardPage() {
             <p className="text-xs leading-snug text-stone-500 sm:text-sm">{t.label}</p>
             <p className="mt-1 text-3xl font-extrabold tabular-nums sm:text-4xl">{t.value.toLocaleString(LOCALE)}</p>
             {t.hint && <p className="mt-1 text-xs text-stone-500">{t.hint}</p>}
+            {t.delta && <Delta current={t.delta[0]} previous={t.delta[1]} vs={vs} />}
           </Card>
         ))}
       </div>
+      {reports && insights.error && <Alert>{insights.error}</Alert>}
+      {reports && insights.data && <InsightsSection data={insights.data} months={months} onMonths={setMonths} loading={insights.loading} />}
       <Link
         href="/painel/qr"
         className="flex items-center gap-4 rounded-2xl border border-secondary-300 bg-secondary-100 p-4 transition-colors hover:bg-secondary-300/50 sm:p-5"
