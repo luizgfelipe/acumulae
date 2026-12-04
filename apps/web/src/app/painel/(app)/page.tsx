@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Delta, InsightsSection } from '@/components/insights';
 import { usePanel } from '@/components/panel-context';
-import { Alert, Card, FullPageSpinner, Select, Spinner } from '@/components/ui';
+import { Card, FullPageSpinner, LoadError, LoadingOverlay, Select } from '@/components/ui';
 import { staffApi } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { Insights, monthLong, monthName, monthsBetween } from '@/lib/insights';
@@ -41,14 +41,13 @@ export default function DashboardPage() {
   const [storeId, setStoreId] = useState<string | null>(null);
   const stores = useLoad(() => (reports ? staffApi<Array<{ id: string; name: string }>>('/api/admin/stores') : Promise.resolve([])), [reports]);
   const query = [month && `month=${month}`, storeId && `storeId=${storeId}`].filter(Boolean).join('&');
-  const { data, error, loading } = useLoad(() => staffApi<Dashboard>(`/api/admin/dashboard?${query}`), [query]);
+  const { data, error, loading, reload } = useLoad(() => staffApi<Dashboard>(`/api/admin/dashboard?${query}`), [query]);
   const insights = useLoad(
     () => (reports ? staffApi<Insights>(`/api/admin/insights?months=${months}&${query}`) : Promise.resolve(null)),
     [reports, months, query],
   );
 
-  if (error) return <Alert>{error}</Alert>;
-  if (!data) return <FullPageSpinner />;
+  if (!data) return error ? <LoadError message={error} onRetry={reload} retrying={loading} /> : <FullPageSpinner />;
 
   const past = data.month !== data.currentMonth;
   // Os dois carregam separados: a variação só aparece quando é do mesmo mês dos números.
@@ -91,7 +90,6 @@ export default function DashboardPage() {
         </div>
         {reports && (
           <div className="flex flex-wrap items-center gap-2">
-            {loading && <Spinner className="h-4 w-4 text-brand-600" />}
             {(stores.data?.length ?? 0) > 1 && (
               <Select aria-label="Unidade" value={storeId ?? ''} onChange={(e) => setStoreId(e.target.value || null)} className="h-10 w-auto! text-sm">
                 <option value="">Todas as unidades</option>
@@ -118,6 +116,7 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
+      {error && <LoadError message={error} onRetry={reload} retrying={loading} />}
       {data.activePrograms === 0 && (
         <div className="flex flex-col gap-3 rounded-2xl border-2 border-brand-200 bg-brand-50 p-5 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
@@ -137,6 +136,8 @@ export default function DashboardPage() {
           </Link>
         </div>
       )}
+      <LoadingOverlay loading={loading || (reports && insights.loading)}>
+        <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
         {tiles.map((t) => (
           <Card key={t.label} className="p-4 sm:p-5">
@@ -147,8 +148,10 @@ export default function DashboardPage() {
           </Card>
         ))}
       </div>
-      {reports && insights.error && <Alert>{insights.error}</Alert>}
-      {reports && insights.data && <InsightsSection data={insights.data} storeName={insights.data.storeId ? stores.data?.find((s) => s.id === insights.data!.storeId)?.name : undefined} months={months} onMonths={setMonths} loading={insights.loading} />}
+      {reports && insights.error && <LoadError message={insights.error} onRetry={insights.reload} retrying={insights.loading} />}
+      {reports && insights.data && <InsightsSection data={insights.data} storeName={insights.data.storeId ? stores.data?.find((s) => s.id === insights.data!.storeId)?.name : undefined} months={months} onMonths={setMonths} />}
+        </div>
+      </LoadingOverlay>
     </div>
   );
 }

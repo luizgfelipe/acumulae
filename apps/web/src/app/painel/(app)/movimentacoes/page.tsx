@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { LedgerItem, LedgerTable } from '@/components/ledger-table';
-import { Alert, Button, Card, Field, Input, Select, cx } from '@/components/ui';
+import { Button, Card, Field, Input, FullPageSpinner, LoadError, LoadingOverlay, Select, cx } from '@/components/ui';
 import { staffApi } from '@/lib/api';
 import { LEDGER_LABELS } from '@/lib/format';
 import { tr } from '@/lib/region';
@@ -31,7 +31,7 @@ export default function LedgerPage() {
   };
   const stores = useLoad(() => staffApi<Array<{ id: string; name: string }>>('/api/admin/stores'), []);
   const staff = useLoad(() => staffApi<Staff>('/api/admin/staff'), []);
-  const { data, error, reload } = useLoad(
+  const { data, error, loading, reload } = useLoad(
     () => staffApi<LedgerPage>('/api/admin/ledger', { query: { ...filters, page, pageSize: 50 } }),
     [filters, page],
   );
@@ -103,11 +103,17 @@ export default function LedgerPage() {
         </div>
       </Card>
       )}
-      {error && <Alert>{error}</Alert>}
-      <Card>
-        <p className="mb-2 text-sm text-stone-500">{data?.total ?? 0} {tr('movimentação(ões)', 'movimento(s)')}</p>
-        {data && <LedgerTable items={data.items} onChanged={reload} />}
-      </Card>
+      {error && <LoadError message={error} onRetry={reload} retrying={loading} />}
+      {data ? (
+        <LoadingOverlay loading={loading}>
+          <Card>
+            <p className="mb-2 text-sm text-stone-500">{data.total} {tr('movimentação(ões)', 'movimento(s)')}</p>
+            <LedgerTable items={data.items} onChanged={reload} />
+          </Card>
+        </LoadingOverlay>
+      ) : (
+        !error && <FullPageSpinner />
+      )}
       {pages > 1 && (
         <div className="flex items-center justify-center gap-3 text-sm">
           <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>

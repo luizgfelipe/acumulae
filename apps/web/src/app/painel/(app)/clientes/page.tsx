@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ExportCustomersButton } from '@/components/export-customers';
-import { Alert, Badge, Button, Card, Input, Spinner } from '@/components/ui';
+import { Badge, Button, Card, FullPageSpinner, Input, LoadError, LoadingOverlay } from '@/components/ui';
 import { staffApi } from '@/lib/api';
 import { formatDate, formatE164 } from '@/lib/format';
 import { tr } from '@/lib/region';
@@ -41,7 +41,7 @@ export default function CustomersPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const { data, error, loading } = useLoad(
+  const { data, error, loading, reload } = useLoad(
     () => staffApi<CustomersPage>('/api/admin/customers', { query: { search: query, page, pageSize: 25 } }),
     [query, page],
   );
@@ -60,7 +60,10 @@ export default function CustomersPage() {
           <ExportCustomersButton />
         </div>
       </div>
-      {error && <Alert>{error}</Alert>}
+      {error && <LoadError message={error} onRetry={reload} retrying={loading} />}
+      {!data && !error && <FullPageSpinner />}
+      {data && (
+      <LoadingOverlay loading={loading}>
       <Card className="p-0">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] text-sm">
@@ -100,13 +103,10 @@ export default function CustomersPage() {
             </tbody>
           </table>
         </div>
-        {loading && (
-          <div className="flex justify-center py-6 text-brand-600">
-            <Spinner />
-          </div>
-        )}
-        {data && !data.items.length && !loading && <p className="py-8 text-center text-sm text-stone-500">Nenhum cliente encontrado.</p>}
+        {!data.items.length && <p className="py-8 text-center text-sm text-stone-500">Nenhum cliente encontrado.</p>}
       </Card>
+      </LoadingOverlay>
+      )}
       {pages > 1 && (
         <div className="flex items-center justify-center gap-3 text-sm">
           <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>

@@ -46,14 +46,12 @@ export function InsightsSection({
   storeName,
   months,
   onMonths,
-  loading,
 }: {
   data: Insights;
   /** Nome da unidade do filtro; sem ele, o estabelecimento inteiro. */
   storeName?: string;
   months: 6 | 12;
   onMonths: (m: 6 | 12) => void;
-  loading: boolean;
 }) {
   const { current, previous, previousMonth, partial, month } = data.comparison;
   const vs = monthName(previousMonth);
@@ -79,7 +77,6 @@ export function InsightsSection({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {loading && <Spinner className="h-4 w-4 text-brand-600" />}
           <div role="group" aria-label="Período dos gráficos" className="inline-flex rounded-xl border border-stone-300 bg-surface p-0.5 text-sm">
             {([6, 12] as const).map((m) => (
               <button
