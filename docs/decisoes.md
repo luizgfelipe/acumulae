@@ -291,3 +291,12 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
   - em "Depois das notificações" entram as notificações gerais e as enviadas a ela, contando só os clientes dela que receberam e as visitas a ela.
 - **Decidido (04/12/2026):** não há público "em risco" em Notificações por enquanto (o bloco só leva à tela), e a janela de 7 dias e as regras de risco ficam fixas, sem ajuste por estabelecimento.
 - **Pendente:** a largura de celular não foi conferida na tela, só no computador.
+
+## Carregamento e API travada (04/12/2026)
+
+- **Tempo máximo:** toda chamada do web (`apps/web/src/lib/api.ts`) é cancelada depois de 20 s (`REQUEST_TIMEOUT_MS`; `timeoutMs` muda numa chamada específica) e vira o erro `TIMEOUT`, em vez de carregar para sempre. Numa leitura a mensagem pede para tentar de novo. Numa gravação não dá para saber se a ação foi feita: com `Idempotency-Key` a mensagem diz que repetir é seguro; sem ela, pede para atualizar a página e conferir antes de repetir.
+- **Aviso de demora:** depois de 8 s carregando aparece "Está demorando mais que o normal…", tanto na abertura das telas (`FullPageSpinner`, em todas) quanto na camada de atualização.
+- **Camada opaca (`LoadingOverlay`):** para atualizar um conteúdo que já está na tela (filtro trocado, outra página). Cobre só o conteúdo, nunca o menu nem os filtros, deixa o conteúdo sem clique e só aparece se a espera passar de 300 ms, para não piscar. Está em Indicadores, Movimentações e Clientes; as outras telas continuam como eram.
+- **Erro com "Tentar de novo" (`LoadError`):** nas mesmas três telas. Quando a atualização falha, o conteúdo anterior continua na tela, com o erro em cima.
+- **Resposta atrasada:** o `useLoad` só aceita a resposta da chamada mais recente; a de um filtro antigo que chega depois é ignorada.
+- **Não feito:** camada sobre formulários e modais durante uma gravação. Os botões já ficam travados enquanto a ação roda (`loading`), e o tempo máximo vale para elas também.
