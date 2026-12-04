@@ -117,6 +117,55 @@ describe('Indicadores de retorno (Profissional)', () => {
     expect(r).toMatchObject({ daysToComplete: 15, daysToRedeem: 5, unlocked: 2, redeemedOfUnlocked: 1 });
   });
 
+  it('filtro por unidade: visitas, clientes novos e números do mês são os da unidade', async () => {
+    const { t, pos } = await setup({ plan: 'PROFISSIONAL' });
+    const shopping = (
+      await http().post(`/api/platform/tenants/${t.tenantId}/stores`).set('X-Platform-Key', PLATFORM_KEY).send({ name: 'Shopping', slug: 'shopping' }).expect(201)
+    ).body.storeId as string;
+    const at = (storeId: string) => pos.post('/api/staff/auth/context').send({ tenantId: t.tenantId, storeId }).expect(200);
+    const a = await customerAgent(app);
+    const b = await customerAgent(app);
+    const ref = async (c: typeof a) => (await resolveQr(pos, await personalQr(c.agent))).customerRef;
+
+    // A veio no Centro há 40 dias e hoje foi ao Shopping; B só foi ao Shopping, hoje, e completou o cartão.
+    const old = await credit(pos, await ref(a), 1).expect(201);
+    await prisma.ledgerEntry.update({ where: { id: old.body.entryId }, data: { createdAt: daysAgo(40) } });
+    await at(shopping);
+    await credit(pos, await ref(a), 2).expect(201);
+    await credit(pos, await ref(b), 10).expect(201);
+
+    const insights = async (storeId?: string) => (await pos.get('/api/admin/insights').query(storeId ? { storeId } : {}).expect(200)).body;
+    const dash = async (storeId?: string) => (await pos.get('/api/admin/dashboard').query(storeId ? { storeId } : {}).expect(200)).body;
+
+    // Geral: A já tinha vindo antes. No Shopping, A é cliente novo da unidade.
+    const all = await insights();
+    expect(all.storeId).toBeNull();
+    expect(all.comparison.current).toMatchObject({ customers: 2, newCustomers: 1, returningCustomers: 1 });
+    const shop = await insights(shopping);
+    expect(shop.storeId).toBe(shopping);
+    expect(shop.comparison.current).toMatchObject({ customers: 2, newCustomers: 2, returningCustomers: 0, stamps: 12, rewardsUnlocked: 1 });
+    expect(shop.interval.returns).toBe(0);
+    expect(shop.rewards.unlocked).toBe(1);
+    const centro = await insights(t.storeId);
+    expect(centro.comparison.current).toMatchObject({ customers: 0, stamps: 0, rewardsUnlocked: 0 });
+    expect(centro.series.reduce((n: number, m: { visits: number }) => n + m.visits, 0)).toBe(1);
+    expect(centro.rewards.unlocked).toBe(0);
+
+    expect(await dash()).toMatchObject({ storeId: null, members: 2, stampsThisMonth: 12, rewardsUnlockedThisMonth: 1, rewardsAvailableNow: 1 });
+    expect(await dash(shopping)).toMatchObject({ storeId: shopping, members: 2, newMembersThisMonth: 2, stampsThisMonth: 12, rewardsUnlockedThisMonth: 1, rewardsAvailableNow: 1 });
+    // A é do Centro desde a visita de 40 dias atrás: não é cliente novo do mês.
+    expect(await dash(t.storeId)).toMatchObject({ members: 1, newMembersThisMonth: 0, stampsThisMonth: 0, rewardsUnlockedThisMonth: 0, rewardsAvailableNow: 0 });
+
+    // Unidade de outro estabelecimento não existe para este.
+    const other = await setup({ plan: 'PROFISSIONAL' });
+    expect((await pos.get('/api/admin/insights').query({ storeId: other.t.storeId }).expect(404)).body.code).toBe('STORE_NOT_FOUND');
+    await pos.get('/api/admin/dashboard').query({ storeId: other.t.storeId }).expect(404);
+    await pos.get('/api/admin/dashboard').query({ storeId: 'x' }).expect(400);
+    // No Essencial o painel não filtra por unidade.
+    const essencial = await setup();
+    expect((await essencial.pos.get('/api/admin/dashboard').query({ storeId: essencial.t.storeId }).expect(403)).body.code).toBe('PLAN_FEATURE_UNAVAILABLE');
+  });
+
   it('clientes em risco: quem passou do dobro do próprio intervalo habitual', async () => {
     const { pos } = await setup({ plan: 'PROFISSIONAL' });
     /** Cliente com uma visita em cada um dos dias (dias atrás). */

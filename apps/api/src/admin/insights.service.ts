@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { badRequest } from '../common/errors';
+import { badRequest, notFound } from '../common/errors';
 import { addDays, localDay, localToUtc, timeZone } from '../common/time';
 import { effectivePlan, planFeatureError } from '../plans/plans';
 import { PrismaService } from '../prisma/prisma.service';
@@ -9,7 +9,9 @@ import type { AdminCtx } from './admin.service';
 
 /** Mês dos números do painel ("AAAA-MM"); sem ele, o mês corrente. */
 export const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'use AAAA-MM');
-export const dashboardQuerySchema = z.object({ month: monthSchema.optional() });
+/** Unidade opcional: sem ela, o estabelecimento inteiro. */
+const storeIdSchema = z.string().uuid().optional();
+export const dashboardQuerySchema = z.object({ month: monthSchema.optional(), storeId: storeIdSchema });
 
 /** Até quantos meses para trás o painel deixa escolher. */
 export const MAX_MONTHS_BACK = 24;
@@ -34,6 +36,7 @@ export function monthPeriod(month: string | undefined, now = new Date()) {
 
 export const insightsQuerySchema = z.object({
   month: monthSchema.optional(),
+  storeId: storeIdSchema,
   months: z.coerce
     .number()
     .int()
@@ -72,25 +75,55 @@ export function shiftMonth(month: string, n: number): string {
   return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
 }
 
+/** A unidade existe e é do estabelecimento (sem unidade, não confere nada). */
+export async function assertStore(prisma: PrismaService, tenantId: string, storeId: string | undefined) {
+  if (storeId && !(await prisma.store.count({ where: { id: storeId, tenantId } }))) throw notFound('Unidade não encontrada.', 'STORE_NOT_FOUND');
+}
+
+/** Recompensa (`rw`) liberada na unidade: a unidade é a do lançamento que a liberou. */
+export function unlockedAt(storeId: string | undefined): Prisma.Sql {
+  if (!storeId) return Prisma.empty;
+  return Prisma.sql`AND EXISTS (SELECT 1 FROM ledger_entries u WHERE u.id = rw.unlocked_entry_id AND u.store_id = ${storeId}::uuid)`;
+}
+
 /**
  * Números do painel num intervalo [from, to): clientes novos, selos (já descontados os estornos), lançamentos
- * e recompensas. Sem `to`, vai até agora. É a mesma conta do mês corrente e do período de comparação.
+ *
+ * Com `storeId`, tudo é da unidade: os lançamentos feitos nela, as recompensas liberadas (ou resgatadas) nela e os
+ * clientes dela (cadastro nela ou algum lançamento nela, como nas notificações por unidade). O cliente passa a ser
+ * da unidade na data do cadastro nela ou do primeiro lançamento nela, o que vier antes.
  */
-export async function periodFigures(prisma: PrismaService, tenantId: string, from: Date, to?: Date) {
+export async function periodFigures(prisma: PrismaService, tenantId: string, from: Date, to?: Date, storeId?: string) {
   const range = { gte: from, ...(to ? { lt: to } : {}) };
-  const [firstCards, credits, reversedCredits, entries, rewardsUnlocked, rewardsRedeemed] = await Promise.all([
-    // Um cliente pode ter cartão em mais de um programa: vale o primeiro.
-    prisma.membership.groupBy({ by: ['customerId'], where: { tenantId }, _min: { createdAt: true } }),
-    prisma.ledgerEntry.aggregate({ where: { tenantId, type: 'CREDITO', createdAt: range }, _sum: { quantity: true } }),
-    prisma.ledgerEntry.aggregate({ where: { tenantId, type: 'ESTORNO_CREDITO', createdAt: range }, _sum: { quantity: true } }),
-    prisma.ledgerEntry.count({ where: { tenantId, type: 'CREDITO', createdAt: range, reversedBy: { is: null } } }),
-    prisma.reward.count({ where: { tenantId, createdAt: range, status: { not: 'ESTORNADA' } } }),
-    prisma.reward.count({ where: { tenantId, status: 'RESGATADA', redeemedAt: range } }),
+  const store = storeId ? { storeId } : {};
+  const [since, credits, reversedCredits, entries, rewardsUnlocked, rewardsRedeemed] = await Promise.all([
+    storeId
+      ? prisma.$queryRaw<{ at: Date }[]>`
+          SELECT MIN(x.at) AS at FROM (
+            SELECT m.customer_id, m.created_at AS at FROM memberships m WHERE m.tenant_id = ${tenantId}::uuid AND m.signup_store_id = ${storeId}::uuid
+            UNION ALL
+            SELECT m.customer_id, e.created_at FROM ledger_entries e JOIN memberships m ON m.id = e.membership_id
+            WHERE e.tenant_id = ${tenantId}::uuid AND e.store_id = ${storeId}::uuid
+          ) x GROUP BY x.customer_id`.then((rows) => rows.map((r) => r.at))
+      : // Um cliente pode ter cartão em mais de um programa: vale o primeiro.
+        prisma.membership
+          .groupBy({ by: ['customerId'], where: { tenantId }, _min: { createdAt: true } })
+          .then((rows) => rows.map((r) => r._min.createdAt).filter((d): d is Date => !!d)),
+    prisma.ledgerEntry.aggregate({ where: { tenantId, ...store, type: 'CREDITO', createdAt: range }, _sum: { quantity: true } }),
+    prisma.ledgerEntry.aggregate({ where: { tenantId, ...store, type: 'ESTORNO_CREDITO', createdAt: range }, _sum: { quantity: true } }),
+    prisma.ledgerEntry.count({ where: { tenantId, ...store, type: 'CREDITO', createdAt: range, reversedBy: { is: null } } }),
+    storeId
+      ? prisma.$queryRaw<{ n: bigint }[]>`
+          SELECT COUNT(*) AS n FROM rewards rw
+          WHERE rw.tenant_id = ${tenantId}::uuid AND rw.status <> 'ESTORNADA' AND rw.created_at >= ${from}
+            ${to ? Prisma.sql`AND rw.created_at < ${to}` : Prisma.empty} ${unlockedAt(storeId)}`.then(([r]) => Number(r.n))
+      : prisma.reward.count({ where: { tenantId, createdAt: range, status: { not: 'ESTORNADA' } } }),
+    prisma.reward.count({ where: { tenantId, status: 'RESGATADA', redeemedAt: range, ...(storeId ? { redeemedStoreId: storeId } : {}) } }),
   ]);
   return {
     // Clientes com cartão até o fim do intervalo.
-    members: to ? firstCards.filter((c) => c._min.createdAt && c._min.createdAt < to).length : firstCards.length,
-    newMembers: firstCards.filter((c) => c._min.createdAt && c._min.createdAt >= from && (!to || c._min.createdAt < to)).length,
+    members: to ? since.filter((d) => d < to).length : since.length,
+    newMembers: since.filter((d) => d >= from && (!to || d < to)).length,
     stamps: (credits._sum.quantity ?? 0) + (reversedCredits._sum.quantity ?? 0),
     entries,
     rewardsUnlocked,
@@ -113,6 +146,17 @@ export class InsightsService {
       throw planFeatureError('Os indicadores de retorno estão disponíveis a partir do plano Profissional.');
     }
     const t = ctx.tenantId;
+    // Com unidade, tudo é dela: visita é um dia com lançamento nela e cliente novo é quem veio nela pela primeira vez.
+    const store = q.storeId;
+    await assertStore(this.prisma, t, store);
+    const atStore = store ? Prisma.sql`AND e.store_id = ${store}::uuid` : Prisma.empty;
+    // Clientes da unidade (cadastro nela ou algum lançamento nela), como nas notificações por unidade.
+    const ofStore = store
+      ? Prisma.sql`AND n.customer_id IN (
+          SELECT m2.customer_id FROM memberships m2
+          WHERE m2.tenant_id = ${t}::uuid AND (m2.signup_store_id = ${store}::uuid
+            OR EXISTS (SELECT 1 FROM ledger_entries l WHERE l.store_id = ${store}::uuid AND l.membership_id = m2.id)))`
+      : Prisma.empty;
     // Os números do mês seguem o mês escolhido; os gráficos vão sempre até o mês corrente.
     const { month, currentMonth, previousMonth, partial, start: curStart, end: curEnd, prevStart, prevEnd } = monthPeriod(q.month);
     const firstMonth = shiftMonth(currentMonth, -(q.months - 1));
@@ -122,13 +166,13 @@ export class InsightsService {
     const visits = Prisma.sql`
       SELECT m.customer_id, (e.created_at AT TIME ZONE ${timeZone()}::text)::date AS day, MIN(e.created_at) AS at
       FROM ledger_entries e JOIN memberships m ON m.id = e.membership_id
-      WHERE e.tenant_id = ${t}::uuid AND e.type = 'CREDITO'
+      WHERE e.tenant_id = ${t}::uuid AND e.type = 'CREDITO' ${atStore}
         AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses_entry_id = e.id)
       GROUP BY 1, 2`;
     const withFirst = Prisma.sql`WITH v AS (${visits}), f AS (SELECT customer_id, MIN(day) AS first_day FROM v GROUP BY 1)`;
 
     const [monthly, [cmp], [gaps], current, previous] = await Promise.all([
-      // Cliente novo = a primeira visita dele no estabelecimento foi naquele mês; recorrente = já tinha vindo antes.
+      // Cliente novo = a primeira visita dele no estabelecimento (ou na unidade do filtro) foi naquele mês; recorrente = já tinha vindo antes.
       this.prisma.$queryRaw<{ month: string; visits: bigint; customers: bigint; newCustomers: bigint }[]>`
         ${withFirst}
         SELECT to_char(v.day, 'YYYY-MM') AS month, COUNT(*) AS visits, COUNT(DISTINCT v.customer_id) AS customers,
@@ -162,8 +206,8 @@ export class InsightsService {
           COUNT(*) FILTER (WHERE gap BETWEEN 91 AND 180) AS b5,
           COUNT(*) FILTER (WHERE gap > 180) AS b6
         FROM g WHERE gap IS NOT NULL AND day >= ${firstDay}::date`,
-      periodFigures(this.prisma, t, curStart, partial ? undefined : curEnd),
-      periodFigures(this.prisma, t, prevStart, prevEnd),
+      periodFigures(this.prisma, t, curStart, partial ? undefined : curEnd, store),
+      periodFigures(this.prisma, t, prevStart, prevEnd, store),
     ]);
 
     const tz = timeZone();
@@ -192,16 +236,17 @@ export class InsightsService {
         GROUP BY 1, 2`,
       this.prisma.$queryRaw<{ month: string; n: bigint }[]>`
         SELECT to_char(created_at AT TIME ZONE ${tz}::text, 'YYYY-MM') AS month, COUNT(*) AS n
-        FROM rewards WHERE tenant_id = ${t}::uuid AND status <> 'ESTORNADA' AND created_at >= ${firstStart}
+        FROM rewards rw WHERE rw.tenant_id = ${t}::uuid AND rw.status <> 'ESTORNADA' AND rw.created_at >= ${firstStart} ${unlockedAt(store)}
         GROUP BY 1`,
       this.prisma.$queryRaw<{ month: string; n: bigint }[]>`
         SELECT to_char(redeemed_at AT TIME ZONE ${tz}::text, 'YYYY-MM') AS month, COUNT(*) AS n
         FROM rewards WHERE tenant_id = ${t}::uuid AND status = 'RESGATADA' AND redeemed_at >= ${firstStart}
+          ${store ? Prisma.sql`AND redeemed_store_id = ${store}::uuid` : Prisma.empty}
         GROUP BY 1`,
       // Tempo para completar um cartão: da recompensa anterior do mesmo cartão (ou da primeira visita) até a liberação.
       this.prisma.$queryRaw<{ complete: number | null; redeem: number | null; unlocked: bigint; redeemedOfUnlocked: bigint }[]>`
         WITH r AS (
-          SELECT rw.created_at, rw.redeemed_at, rw.status,
+          SELECT rw.created_at, rw.redeemed_at, rw.status, (true ${unlockedAt(store)}) AS here,
             COALESCE(LAG(rw.created_at) OVER (PARTITION BY rw.membership_id ORDER BY rw.created_at), m.first_visit_at, m.created_at) AS started
           FROM rewards rw JOIN memberships m ON m.id = rw.membership_id
           WHERE rw.tenant_id = ${t}::uuid AND rw.status <> 'ESTORNADA'
@@ -212,7 +257,7 @@ export class InsightsService {
             FILTER (WHERE status = 'RESGATADA' AND redeemed_at >= ${firstStart}) AS redeem,
           COUNT(*) FILTER (WHERE created_at >= ${firstStart}) AS unlocked,
           COUNT(*) FILTER (WHERE created_at >= ${firstStart} AND status = 'RESGATADA') AS "redeemedOfUnlocked"
-        FROM r`,
+        FROM r WHERE here`,
     ]);
 
     const today = localDay();
@@ -223,19 +268,22 @@ export class InsightsService {
       this.prisma.$queryRaw<{ month: string; amount: bigint; purchases: bigint }[]>`
         SELECT to_char(e.created_at AT TIME ZONE ${tz}::text, 'YYYY-MM') AS month, SUM(e.amount_cents) AS amount, COUNT(*) AS purchases
         FROM ledger_entries e
-        WHERE e.tenant_id = ${t}::uuid AND e.type = 'CREDITO' AND e.amount_cents IS NOT NULL AND e.created_at >= ${firstStart} AND ${notReversed}
+        WHERE e.tenant_id = ${t}::uuid AND e.type = 'CREDITO' AND e.amount_cents IS NOT NULL AND e.created_at >= ${firstStart} ${atStore} AND ${notReversed}
         GROUP BY 1`,
       // Dos clientes que receberam cada notificação, quantos tiveram um lançamento nos 7 dias seguintes.
+      // Com unidade: as notificações gerais e as dela, contando só os clientes dela e os lançamentos nela.
       this.prisma.$queryRaw<{ id: string; title: string; createdAt: Date; recipients: number; came: bigint }[]>`
-        SELECT a.id, a.title, a.created_at AS "createdAt", a.recipients,
+        SELECT a.id, a.title, a.created_at AS "createdAt",
+          ${store ? Prisma.sql`(SELECT COUNT(DISTINCT n.customer_id) FROM notifications n WHERE n.announcement_id = a.id ${ofStore})::int` : Prisma.sql`a.recipients`} AS recipients,
           (SELECT COUNT(DISTINCT n.customer_id) FROM notifications n
-            WHERE n.announcement_id = a.id AND EXISTS (
+            WHERE n.announcement_id = a.id ${ofStore} AND EXISTS (
               SELECT 1 FROM ledger_entries e JOIN memberships m ON m.id = e.membership_id
               WHERE e.tenant_id = a.tenant_id AND m.customer_id = n.customer_id AND e.type = 'CREDITO'
-                AND e.created_at > a.created_at AND e.created_at <= a.created_at + interval '${Prisma.raw(String(ANNOUNCEMENT_WINDOW_DAYS))} days'
+                AND e.created_at > a.created_at AND e.created_at <= a.created_at + interval '${Prisma.raw(String(ANNOUNCEMENT_WINDOW_DAYS))} days' ${atStore}
                 AND ${notReversed})) AS came
         FROM announcements a
         WHERE a.tenant_id = ${t}::uuid AND a.created_at >= ${firstStart}
+          ${store ? Prisma.sql`AND (a.store_id IS NULL OR a.store_id = ${store}::uuid)` : Prisma.empty}
         ORDER BY a.created_at DESC
         LIMIT ${ANNOUNCEMENTS_SHOWN}`,
       // Em risco: já veio pelo menos 3 vezes e está há mais que o dobro do próprio intervalo habitual sem aparecer.
@@ -288,6 +336,8 @@ export class InsightsService {
 
     return {
       months: q.months,
+      /** Unidade do filtro; null = o estabelecimento inteiro. */
+      storeId: store ?? null,
       currentMonth,
       series,
       /** Mês escolhido contra o anterior; `partial` = mês em andamento, comparado com o mesmo trecho do anterior. */
@@ -343,14 +393,17 @@ export class InsightsService {
        */
       announcements: {
         windowDays: ANNOUNCEMENT_WINDOW_DAYS,
-        items: announcementRows.map((a) => ({
-          id: a.id,
-          title: a.title,
-          sentAt: a.createdAt,
-          recipients: a.recipients,
-          came: Number(a.came),
-          closed: a.createdAt.getTime() + windowMs <= Date.now(),
-        })),
+        items: announcementRows
+          // Com unidade, fica de fora a notificação que nenhum cliente dela recebeu.
+          .filter((a) => !store || a.recipients > 0)
+          .map((a) => ({
+            id: a.id,
+            title: a.title,
+            sentAt: a.createdAt,
+            recipients: a.recipients,
+            came: Number(a.came),
+            closed: a.createdAt.getTime() + windowMs <= Date.now(),
+          })),
       },
       /** Clientes que passaram do dobro do próprio intervalo habitual (os que sumiram há menos tempo primeiro, que são os mais fáceis de trazer de volta; `total` conta todos). */
       atRisk: {

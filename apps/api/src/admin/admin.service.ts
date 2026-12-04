@@ -28,7 +28,7 @@ import { tr } from '../common/region';
 import { LoyaltyService, pluralize, summarize } from '../loyalty/loyalty.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { InvitesService } from '../staff/invites.service';
-import { MAX_MONTHS_BACK, dashboardQuerySchema, monthPeriod, periodFigures, shiftMonth } from './insights.service';
+import { MAX_MONTHS_BACK, assertStore, dashboardQuerySchema, monthPeriod, periodFigures, shiftMonth, unlockedAt } from './insights.service';
 
 export const brandingUpdateSchema = z
   .object({
@@ -111,13 +111,20 @@ export class AdminService {
   async dashboard(ctx: AdminCtx, q: z.infer<typeof dashboardQuerySchema> = {}) {
     const t = ctx.tenantId;
     const period = monthPeriod(q.month);
-    if (!period.partial && !(await this.plan(t)).reports) {
-      throw planFeatureError('Ver os meses anteriores está disponível a partir do plano Profissional.');
+    if ((!period.partial || q.storeId) && !(await this.plan(t)).reports) {
+      throw planFeatureError(
+        q.storeId ? 'Ver os números por unidade está disponível a partir do plano Profissional.' : 'Ver os meses anteriores está disponível a partir do plano Profissional.',
+      );
     }
+    await assertStore(this.prisma, t, q.storeId);
     const since = period.start;
     const [f, available, tenant, firstCard] = await Promise.all([
-      periodFigures(this.prisma, t, since, period.partial ? undefined : period.end),
-      this.prisma.reward.count({ where: { tenantId: t, status: 'DISPONIVEL' } }),
+      periodFigures(this.prisma, t, since, period.partial ? undefined : period.end, q.storeId),
+      // A resgatar agora; com unidade, as que foram liberadas nela.
+      q.storeId
+        ? this.prisma.$queryRaw<{ n: bigint }[]>`
+            SELECT COUNT(*) AS n FROM rewards rw WHERE rw.tenant_id = ${t}::uuid AND rw.status = 'DISPONIVEL' ${unlockedAt(q.storeId)}`.then(([r]) => Number(r.n))
+        : this.prisma.reward.count({ where: { tenantId: t, status: 'DISPONIVEL' } }),
       this.prisma.tenant.findUniqueOrThrow({ where: { id: t }, select: { createdAt: true } }),
       this.prisma.membership.aggregate({ where: { tenantId: t }, _min: { createdAt: true } }),
     ]);
@@ -131,6 +138,7 @@ export class AdminService {
     return {
       since,
       month: period.month,
+      storeId: q.storeId ?? null,
       currentMonth: period.currentMonth,
       firstMonth,
       members: f.members,
