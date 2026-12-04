@@ -1,7 +1,27 @@
 'use client';
 
 import Link from 'next/link';
-import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes, forwardRef, useEffect, useState } from 'react';
+import { Check, ChevronDown } from 'lucide-react';
+import {
+  ButtonHTMLAttributes,
+  CSSProperties,
+  ChangeEvent,
+  Children,
+  Fragment,
+  InputHTMLAttributes,
+  KeyboardEvent as ReactKeyboardEvent,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+  forwardRef,
+  isValidElement,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { tr } from '@/lib/region';
 
 export function cx(...c: Array<string | false | null | undefined>) {
@@ -136,14 +156,222 @@ export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLText
   );
 }
 
-export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+interface SelectOption {
+  value: string;
+  label: string;
+  disabled: boolean;
+  group?: string;
+}
+
+function optionText(node: ReactNode): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(optionText).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return optionText(node.props.children);
+  return '';
+}
+
+/** Lê os <option> (e <optgroup>) passados como filhos, na ordem em que aparecem. */
+function selectOptions(children: ReactNode, group?: string, out: SelectOption[] = []): SelectOption[] {
+  Children.forEach(children, (child) => {
+    if (!isValidElement<{ children?: ReactNode; value?: string | number; disabled?: boolean; label?: string }>(child)) return;
+    if (child.type === 'option') {
+      const label = optionText(child.props.children);
+      out.push({ value: String(child.props.value ?? label), label, disabled: !!child.props.disabled, group });
+    } else if (child.type === 'optgroup') selectOptions(child.props.children, child.props.label, out);
+    else selectOptions(child.props.children, group, out);
+  });
+  return out;
+}
+
+type SelectProps = Pick<
+  SelectHTMLAttributes<HTMLSelectElement>,
+  'className' | 'children' | 'value' | 'onChange' | 'disabled' | 'id' | 'title' | 'aria-label' | 'aria-labelledby' | 'aria-describedby'
+>;
+
+/**
+ * Lista de opções com o visual do sistema, no lugar do <select> do navegador. Usa-se como um <select>:
+ * `value`, `onChange` (com `e.target.value`) e <option>/<optgroup> como filhos.
+ * A lista abre por cima da página (fora de modais e áreas com rolagem) e funciona pelo teclado:
+ * setas, Home/End, Enter, Esc e digitar o começo da opção.
+ */
+export function Select({ className, children, value, onChange, disabled, ...rest }: SelectProps) {
+  const options = selectOptions(children);
+  const current = String(value ?? '');
+  // Como no <select>: valor que não está na lista mostra a primeira opção.
+  const selected = Math.max(0, options.findIndex((o) => o.value === current));
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [pos, setPos] = useState<CSSProperties | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const typed = useRef({ text: '', at: 0 });
+  const id = useId();
+
+  const show = () => {
+    if (disabled || !options.length) return;
+    setActive(selected);
+    setOpen(true);
+  };
+  const hide = () => {
+    setOpen(false);
+    setPos(null);
+  };
+  const choose = (i: number) => {
+    const o = options[i];
+    if (!o || o.disabled) return;
+    hide();
+    button.current?.focus();
+    if (o.value !== current) onChange?.({ target: { value: o.value }, currentTarget: { value: o.value } } as ChangeEvent<HTMLSelectElement>);
+  };
+  /** Próxima opção habilitada a partir de `from`, no sentido `step`. */
+  const move = (from: number, step: 1 | -1) => {
+    for (let i = from; i >= 0 && i < options.length; i += step) if (!options[i].disabled) return setActive(i);
+  };
+
+  // Abre para baixo; para cima quando não cabe. Alinha pela direita quando o campo está na metade direita da tela.
+  useLayoutEffect(() => {
+    if (!open || !button.current) return;
+    const r = button.current.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const up = below < 200 && above > below;
+    const right = r.left + r.width / 2 > window.innerWidth / 2;
+    setPos({
+      minWidth: r.width,
+      maxWidth: window.innerWidth - 16,
+      maxHeight: Math.max(120, Math.min(320, up ? above : below)),
+      ...(right ? { right: Math.max(8, window.innerWidth - r.right) } : { left: Math.max(8, r.left) }),
+      ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
+    });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => {
+      const t = e.target as Node;
+      if (!button.current?.contains(t) && !list.current?.contains(t)) hide();
+    };
+    // A lista fica presa à tela: se a página rolar ou mudar de tamanho, fecha em vez de ficar solta.
+    const scrolled = (e: Event) => {
+      if (!list.current?.contains(e.target as Node)) hide();
+    };
+    document.addEventListener('mousedown', outside);
+    document.addEventListener('touchstart', outside);
+    window.addEventListener('resize', hide);
+    window.addEventListener('scroll', scrolled, true);
+    return () => {
+      document.removeEventListener('mousedown', outside);
+      document.removeEventListener('touchstart', outside);
+      window.removeEventListener('resize', hide);
+      window.removeEventListener('scroll', scrolled, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open && pos) list.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest' });
+  }, [open, pos, active]);
+
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (!open) {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
+        e.preventDefault();
+        show();
+      }
+      return;
+    }
+    if (e.key === 'Escape' || e.key === 'Tab') {
+      if (e.key === 'Escape') e.preventDefault();
+      return hide();
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      return choose(active);
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      return move(active + (e.key === 'ArrowDown' ? 1 : -1), e.key === 'ArrowDown' ? 1 : -1);
+    }
+    if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      return move(e.key === 'Home' ? 0 : options.length - 1, e.key === 'Home' ? 1 : -1);
+    }
+    // Digitar o começo da opção leva até ela.
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const now = Date.now();
+      typed.current = { text: (now - typed.current.at > 600 ? '' : typed.current.text) + e.key.toLocaleLowerCase(), at: now };
+      const i = options.findIndex((o) => !o.disabled && o.label.toLocaleLowerCase().startsWith(typed.current.text));
+      if (i >= 0) setActive(i);
+    }
+  };
+
   return (
-    <select
-      {...rest}
-      className={cx('h-11 w-full rounded-xl border border-stone-300 bg-surface px-3 text-base outline-none focus:border-brand-500', className)}
-    >
-      {children}
-    </select>
+    <>
+      <button
+        {...rest}
+        ref={button}
+        type="button"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? `${id}-list` : undefined}
+        aria-activedescendant={open ? `${id}-${active}` : undefined}
+        disabled={disabled}
+        onClick={() => (open ? hide() : show())}
+        onKeyDown={onKeyDown}
+        className={cx(
+          'flex h-11 w-full items-center justify-between gap-2 rounded-xl border bg-surface px-3 text-left text-base outline-none transition-colors',
+          open ? 'border-brand-500' : 'border-stone-300 hover:border-stone-400 focus-visible:border-brand-500',
+          'disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-stone-300',
+          className,
+        )}
+      >
+        <span className="min-w-0 truncate">{options[selected]?.label}</span>
+        <ChevronDown className={cx('h-4 w-4 shrink-0 text-stone-500 transition-transform', open && 'rotate-180')} aria-hidden />
+      </button>
+      {open &&
+        createPortal(
+          <div
+            ref={list}
+            id={`${id}-list`}
+            role="listbox"
+            // Clicar na lista não tira o foco do campo (o teclado continua valendo).
+            onMouseDown={(e) => e.preventDefault()}
+            style={pos ?? { visibility: 'hidden' }}
+            className="fixed z-[70] overflow-y-auto overscroll-contain [scrollbar-width:thin] rounded-xl border border-stone-200 bg-surface py-1 text-sm text-stone-800 shadow-lg shadow-black/10"
+          >
+            {options.map((o, i) => (
+              <Fragment key={i}>
+                {o.group && o.group !== options[i - 1]?.group && (
+                  <div className="px-3 pb-1 pt-2 text-xs font-semibold text-stone-500" aria-hidden>
+                    {o.group}
+                  </div>
+                )}
+                <div
+                  id={`${id}-${i}`}
+                  role="option"
+                  aria-selected={i === selected}
+                  aria-disabled={o.disabled || undefined}
+                  data-active={i === active ? '' : undefined}
+                  onMouseMove={() => !o.disabled && i !== active && setActive(i)}
+                  onClick={() => choose(i)}
+                  className={cx(
+                    'flex min-h-9 cursor-pointer items-center justify-between gap-3 px-3 py-2',
+                    o.group && 'pl-5',
+                    i === active && 'bg-stone-100',
+                    i === selected && 'font-semibold text-stone-900',
+                    o.disabled && 'cursor-not-allowed text-stone-400',
+                  )}
+                >
+                  <span className="whitespace-nowrap">{o.label}</span>
+                  {i === selected && <Check className="h-4 w-4 shrink-0 text-brand-600" aria-hidden />}
+                </div>
+              </Fragment>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
