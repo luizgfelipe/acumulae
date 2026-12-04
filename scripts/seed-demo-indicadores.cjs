@@ -7,7 +7,7 @@
  * Cria (ou recria) o estabelecimento "exemplo-indicadores" no plano Profissional, com 13 meses de visitas de
  * clientes fictícios, e o gestor gestor-indicadores@acumulae.local / senha "demo4321". Os lançamentos seguem
  * as regras do ledger (crédito → recompensa liberada → resgate), então a reconciliação chega nos mesmos saldos.
- * Tem dois programas (por selo e por valor) e quatro notificações já enviadas, para todos os blocos aparecerem.
+ * Tem duas unidades, dois programas (por selo e por valor) e quatro notificações já enviadas, para todos os blocos aparecerem.
  * Com PLAN=ESSENCIAL na frente do comando, o mesmo estabelecimento sai no Essencial (painel sem os gráficos).
  */
 const { randomUUID } = require('node:crypto');
@@ -30,6 +30,7 @@ const PLAN = process.env.PLAN || 'PROFISSIONAL';
 const GOAL = 8;
 const REWARD = '1 pizza grande grátis';
 const MONTHS = 13;
+const SHOPPING_MONTHS = 7;
 const VALUE_STAMP_CENTS = 5000;
 const VALUE_GOAL = 10;
 const VALUE_REWARD = "R$ 30 de desconto";
@@ -107,7 +108,11 @@ async function main() {
     },
     include: { stores: true },
   });
-  const storeId = tenant.stores[0].id;
+  const centroId = tenant.stores[0].id;
+  // Segunda unidade, aberta há uns 7 meses, para o filtro por unidade: desde então, um terço dos clientes novos é dela.
+  const shopping = await prisma.store.create({
+    data: { tenantId: tenant.id, name: 'Shopping', slug: 'shopping', city: 'Joinville', state: 'SC', createdAt: new Date(now - SHOPPING_MONTHS * 30 * DAY) },
+  });
   const program = await prisma.loyaltyProgram.create({
     data: { tenantId: tenant.id, name: 'Pizza', unitLabel: 'pizza', unitLabelPlural: 'pizzas', goal: GOAL, rewardDescription: REWARD },
   });
@@ -145,6 +150,7 @@ async function main() {
       const first = now - monthsAgo * 30 * DAY - between(0, 29) * DAY;
       if (first > now) continue;
       const customerId = randomUUID();
+      const storeId = monthsAgo < SHOPPING_MONTHS && rnd() < 0.35 ? shopping.id : centroId;
       const membershipId = randomUUID();
       const habit = pick(HABITS);
       // Um terço vem uma vez e não volta; os outros voltam no próprio ritmo até desistirem.
