@@ -314,3 +314,11 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
 - **Sem secundária:** as estampas (listras, bolinhas, brilho) usam um tom mais claro ou mais escuro da própria principal, então os modelos novos funcionam com uma cor só.
 - **Leitura do texto:** quando a secundária pede o texto da outra cor (secundária escura sobre principal clara, ou o contrário), a estampa entra com metade da força, para o nome e o contador não sumirem. No Noite o texto é sempre branco, e uma secundária clara entra mais fraca no brilho.
 - **Não feito (a planejar):** imagem de fundo enviada pelo estabelecimento, com cor do texto escolhida por ele.
+
+## Landing 2 em 1: cliente e estabelecimento (04/12/2026)
+
+- **Um seletor troca a página inteira:** "Sou cliente" / "Tenho um estabelecimento" no topo da landing (`apps/web/src/components/landing.tsx`). Cada lado tem o seu título, chamada, "Como funciona", benefícios e chamada final; uma faixa escura convida a ver o outro lado. Abre no lado do cliente, que é a maioria das visitas.
+- **Link direto:** `/#estabelecimentos` abre no lado do estabelecimento e `/#planos` abre já na seção de planos (para mandar a um lojista). Trocar de lado atualiza o endereço.
+- **Planos sem preço:** a seção de planos aparece só no lado do estabelecimento, com o que Essencial, Profissional (em destaque, "Mais escolhido") e Rede incluem, e um botão "Entrar em contato" em cada um. O valor é passado na conversa. O texto é fixo na landing e espelha a grade padrão de `apps/api/src/plans/plans.ts`: a página é pública e não consulta a API, então **mudar a grade na plataforma pede atualizar a landing**. O Piloto não aparece.
+- **Contato pelo WhatsApp:** os botões de contato da landing abrem o WhatsApp do `SALES_WHATSAPP` (o mesmo de "Novos serviços" no painel) com a mensagem já escrita, citando o plano quando o clique vem de um plano. Sem o número configurado, continuam abrindo as opções de e-mail, como antes.
+- **Só o que o sistema faz:** os benefícios do estabelecimento listam o que existe hoje (programa por visita ou por valor, 8 modelos de cartão, caixa por QR ou telefone, notificações com filtro, indicadores de retorno, relatório por funcionário, CSV, painel da rede). O guia de estabelecimentos não entrou porque o app do cliente ainda não tem essa tela.
