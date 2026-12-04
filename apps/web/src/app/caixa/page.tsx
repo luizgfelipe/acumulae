@@ -1,11 +1,13 @@
 'use client';
 
+import { LayoutDashboard, LogOut, Store } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { QrScanner } from '@/components/qr-scanner';
 import { ProgressBar } from '@/components/stamps';
+import { ThemeButton } from '@/components/theme-toggle';
 import { Alert, Badge, Button, FullPageSpinner, Input, Modal, Spinner, TenantAvatar, cx } from '@/components/ui';
 import { ApiError, errorMessage, newIdempotencyKey, staffApi } from '@/lib/api';
 import { cardDisplay } from '@/lib/card-display';
@@ -14,6 +16,10 @@ import { formatMoney, formatTime, maskPhoneInput, plural } from '@/lib/format';
 import { tr } from '@/lib/region';
 import { staffLogout, useStaff } from '@/lib/staff';
 import { amountLimit, convertAmount } from '@/lib/value';
+
+/** Botões do cabeçalho (unidade, tema e sair): só o ícone no celular, ícone + texto a partir de `sm`. */
+const HEADER_ICON_BASE = 'inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-stone-600 transition duration-150 motion-safe:active:scale-95';
+const HEADER_ICON = `${HEADER_ICON_BASE} hover:bg-stone-100 hover:text-stone-900`;
 
 interface ProgramView {
   programId: string;
@@ -112,22 +118,33 @@ export default function PosPage() {
           </p>
         </div>
         {ctx.role === 'MANAGER' && (
-          <Link href="/painel" className="rounded-lg px-2 py-1.5 text-sm font-semibold text-accent-600 hover:bg-accent-100 transition-colors">
+          <Link
+            href="/painel"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-accent-600/20 bg-accent-100/60 px-3 text-sm font-semibold text-accent-700 transition duration-150 hover:border-accent-600/40 hover:bg-accent-100 motion-safe:active:scale-[0.97]"
+          >
+            <LayoutDashboard className="h-4.5 w-4.5" aria-hidden />
             Painel
           </Link>
         )}
-        <Link href="/caixa/unidade" className="rounded-lg px-2 py-1.5 text-sm text-stone-600 hover:bg-stone-100 transition-colors">
-          Unidade
-        </Link>
-        <button
-          onClick={async () => {
-            await staffLogout();
-            router.replace('/caixa/entrar');
-          }}
-          className="rounded-lg px-2 py-1.5 text-sm text-stone-600 hover:bg-stone-100 transition-colors"
-        >
-          Sair
-        </button>
+        <div className="flex shrink-0 items-center">
+          <Link href="/caixa/unidade" aria-label="Trocar de unidade" title="Trocar de unidade" className={HEADER_ICON}>
+            <Store className="h-5 w-5" aria-hidden />
+            <span className="hidden sm:inline">Unidade</span>
+          </Link>
+          <ThemeButton className={HEADER_ICON} />
+          <button
+            onClick={async () => {
+              await staffLogout();
+              router.replace('/caixa/entrar');
+            }}
+            aria-label="Sair"
+            title="Sair"
+            className={cx(HEADER_ICON_BASE, 'hover:bg-red-50 hover:text-red-700')}
+          >
+            <LogOut className="h-5 w-5" aria-hidden />
+            <span className="hidden sm:inline">Sair</span>
+          </button>
+        </div>
       </header>
 
       <main className="flex-1 space-y-4 p-4">

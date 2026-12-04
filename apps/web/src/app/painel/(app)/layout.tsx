@@ -1,9 +1,10 @@
 'use client';
 
-import { Sparkles } from 'lucide-react';
+import { ArrowLeftRight, LifeBuoy, ShieldCheck, Sparkles, Store } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
+import { MenuLink, MenuShortcut, MenuTheme, MenuUser } from '@/components/menu-footer';
 import { PanelContext } from '@/components/panel-context';
 import { Alert, FullPageSpinner, Logo, TenantAvatar, cx } from '@/components/ui';
 import { staffApi } from '@/lib/api';
@@ -206,36 +207,36 @@ function SideMenu({
         </Link>
       </div>
       <div className="mt-auto space-y-1 border-t border-stone-100 px-3 py-3 text-sm">
-        <Link href="/caixa" className="block rounded-lg px-3 py-2.5 font-semibold text-accent-600 hover:bg-accent-100 transition-colors">
-          Abrir o caixa →
-        </Link>
+        <div className="pb-1">
+          <MenuShortcut href="/caixa" icon={Store}>
+            Abrir o caixa
+          </MenuShortcut>
+        </div>
         {platform && (
-          <Link href="/plataforma" className="block rounded-lg px-3 py-2.5 text-stone-600 hover:bg-stone-100 transition-colors">
+          <MenuLink href="/plataforma" icon={ShieldCheck}>
             Área da plataforma
-          </Link>
+          </MenuLink>
         )}
-        <a
-          href={mailtoContact('Suporte do painel')}
-          className="block rounded-lg px-3 py-2.5 text-stone-600 hover:bg-stone-100 transition-colors"
-          title={tr('Fale com o suporte do Acumulaê', 'Contacte o suporte do Acumulaê')}
-        >
+        <MenuLink href={mailtoContact('Suporte do painel')} icon={LifeBuoy} external title={tr('Fale com o suporte do Acumulaê', 'Contacte o suporte do Acumulaê')}>
           Suporte
           <span className="block break-all text-xs text-stone-500 select-all">{CONTACT_EMAIL}</span>
-        </a>
+        </MenuLink>
         {hasManyWorkplaces && (
-          <Link href="/caixa/unidade?next=/painel" className="block rounded-lg px-3 py-2.5 text-stone-600 hover:bg-stone-100 transition-colors">
+          <MenuLink href="/caixa/unidade?next=/painel" icon={ArrowLeftRight}>
             {tr('Trocar estabelecimento', 'Mudar de estabelecimento')}
-          </Link>
+          </MenuLink>
         )}
-        <button
-          onClick={async () => {
-            await staffLogout();
-            router.replace('/painel/entrar');
-          }}
-          className="block w-full rounded-lg px-3 py-2.5 text-left text-stone-600 hover:bg-stone-100 transition-colors"
-        >
-          Sair ({userName.split(' ')[0]})
-        </button>
+        <MenuTheme />
+        <div className="pt-1">
+          <MenuUser
+            name={userName.split(' ')[0]}
+            detail="Gestor"
+            onLogout={async () => {
+              await staffLogout();
+              router.replace('/painel/entrar');
+            }}
+          />
+        </div>
       </div>
     </div>
   );

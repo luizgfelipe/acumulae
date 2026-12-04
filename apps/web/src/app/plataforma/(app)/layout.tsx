@@ -1,8 +1,10 @@
 'use client';
 
+import { LayoutDashboard } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ReactNode, useEffect, useState } from 'react';
+import { MenuLink, MenuTheme, MenuUser } from '@/components/menu-footer';
 import { Alert, Badge, FullPageSpinner, Logo, cx } from '@/components/ui';
 import { PlatformContext, PlatformMe, ROLE_LABELS, usePlatformMe } from '@/lib/platform';
 import { staffLogout } from '@/lib/staff';
@@ -126,23 +128,22 @@ function SideMenu({ pathname, me }: { pathname: string; me: PlatformMe }) {
         )}
       </nav>
       <div className="mt-auto space-y-1 border-t border-stone-100 px-3 py-3 text-sm">
-        <p className="px-3 py-1 text-xs text-stone-500">
-          {me.name ?? 'Acesso por chave'} · {ROLE_LABELS[me.role]}
-        </p>
         {me.hasWorkplaces && (
-          <Link href="/painel" className="block rounded-lg px-3 py-2.5 text-stone-600 transition-colors hover:bg-stone-100">
+          <MenuLink href="/painel" icon={LayoutDashboard}>
             Painel do estabelecimento
-          </Link>
+          </MenuLink>
         )}
-        <button
-          onClick={async () => {
-            await staffLogout();
-            router.replace('/plataforma/entrar');
-          }}
-          className="block w-full rounded-lg px-3 py-2.5 text-left text-stone-600 transition-colors hover:bg-stone-100"
-        >
-          Sair
-        </button>
+        <MenuTheme />
+        <div className="pt-1">
+          <MenuUser
+            name={me.name ?? 'Acesso por chave'}
+            detail={ROLE_LABELS[me.role]}
+            onLogout={async () => {
+              await staffLogout();
+              router.replace('/plataforma/entrar');
+            }}
+          />
+        </div>
       </div>
     </div>
   );
