@@ -111,7 +111,7 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
   | Unidades inclusas / extra | 1 / R$ 59,90 | 1 / — | 1 / R$ 59,90 | 3 / R$ 49,90 |
   | Funcionários | 5 | 2 (gestor + 1) | 5 | ilimitado |
   | Ícones de selo / imagem própria | 15 / sim | 5 / não | 15 / sim | 15 / sim |
-  | Cor secundária e modelos | sim | não | sim | sim |
+  | Modelos de cartão (cor secundária em todos) | 8 | 3 | 8 | 8 |
   | Relatórios e CSV | sim | não | sim | sim |
   | Indicadores de retorno (variação mensal e gráficos) | sim | não | sim | sim |
   | Painel da rede | não | não | não | sim |
@@ -126,7 +126,7 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
 - **Recomendação da Rede a partir de 3 unidades:** quando o plano vigente não tem o painel da rede (Profissional, Piloto) e o estabelecimento precisa de pelo menos as unidades inclusas no plano de rede listado mais barato (3 na Rede), o painel recomenda esse plano. "Precisa" = as unidades contratadas ou, com todas em uso, uma a mais (ex.: Profissional com 2 de 2 unidades). A recomendação vem em `GET /api/admin/plan` (`recommendation`, `null` sem recomendação), aparece em Meu plano e em Unidades, e entra na mensagem de `STORE_LIMIT_REACHED` (com `details.recommendedPlan`). Com o plano vencido não aparece (vale o aviso de renovação). A troca de plano continua pelo suporte.
 - **Clientes ativos (24/11/2026):** os planos não limitam mais a quantidade de clientes (a coluna `plans.max_active_customers` foi removida). "Clientes ativos" (visita nos últimos 90 dias) continua só como indicador no painel da rede.
 - **Funcionários:** contam gestores e atendentes ativos e os convites pendentes (um por e-mail).
-- **Downgrade ou vencimento:** limites de quantidade (programas, unidades, funcionários) só bloqueiam criar, ativar, convidar ou reativar além do limite; nada é desativado. Recursos visuais fora do plano (cor secundária, modelo, ícones além dos liberados, imagem do selo) deixam de aparecer para o cliente, mas ficam guardados e voltam num upgrade.
+- **Downgrade ou vencimento:** limites de quantidade (programas, unidades, funcionários) só bloqueiam criar, ativar, convidar ou reativar além do limite; nada é desativado. Recursos visuais fora do plano (modelo extra de cartão, ícones além dos liberados, imagem do selo) deixam de aparecer para o cliente, mas ficam guardados e voltam num upgrade.
 - **Relatórios (Profissional e Rede; desde 03/12/2026 sem tela própria, ver "Notificações e relatórios numa tela só"):** aniversariantes do mês, inativos há 30/60/90 dias e por funcionário (lançamentos, % pelo telefone, créditos estornados e resgates; destaca quem usa o telefone 2× acima da média da equipe, com pelo menos 5 lançamentos). O CSV de clientes traz todos os clientes do estabelecimento que aceitaram os Termos de Uso atuais (ver "Versão dos Termos de Uso"), com a coluna "Aceita promoções" para saber a quem mandar ofertas; protege as células contra fórmulas e registra no log quem exportou.
 - **Painel da rede (Rede):** compara as unidades no mês (visitas, selos, clientes novos pelo primeiro selo na unidade, resgates) e os clientes ativos de cada uma; o total de clientes ativos conta uma vez quem frequenta mais de uma unidade.
 - **Como a plataforma administra:** `PUT /api/platform/plans/{CODE}` altera preços, limites (`null` = ilimitado) e recursos; `PATCH /api/platform/tenants/{id}` com `plan`, `planExpiresAt` (data, vale até o fim do dia, ou `null`) e `extraStores`.
@@ -300,3 +300,17 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
 - **Erro com "Tentar de novo" (`LoadError`):** nas mesmas três telas. Quando a atualização falha, o conteúdo anterior continua na tela, com o erro em cima.
 - **Resposta atrasada:** o `useLoad` só aceita a resposta da chamada mais recente; a de um filtro antigo que chega depois é ignorada.
 - **Não feito:** camada sobre formulários e modais durante uma gravação. Os botões já ficam travados enquanto a ação roda (`loading`), e o tempo máximo vale para elas também.
+
+## Oito modelos de cartão (04/12/2026)
+
+- **Cinco modelos novos:** `card_style` ganhou `LISTRAS`, `PONTILHADO`, `BRILHO`, `NOITE` e `SUAVE` (migration `20261207090000_card_styles_extra`), somando 8 com Clássico, Degradê e Moldura. O desenho de cada um fica em `apps/web/src/lib/card-theme.ts`; a API só guarda o nome.
+  - **Listras:** topo na principal com listras diagonais na secundária; selos e barra na secundária.
+  - **Pontilhado:** topo na principal com bolinhas na secundária; selos na principal e borda na secundária.
+  - **Brilho:** topo na principal com um brilho da secundária no canto de cima; selos e borda na principal.
+  - **Noite:** topo escuro com um brilho da secundária e texto branco; selos na principal e borda escura.
+  - **Suave:** topo claro, num tom da principal, com o texto na principal escurecida; selos e barra na secundária.
+- **Quem tem o quê:** Clássico, Degradê, Moldura e a **cor secundária** passaram a valer em todos os planos, inclusive o Essencial (até aqui o Essencial só tinha o Clássico, sem secundária). Os cinco novos pedem `plans.card_customization` (Piloto, Profissional e Rede), que mudou de sentido: de "cor secundária e modelos" para "modelos extras". A lista dos básicos está em `BASE_CARD_STYLES` (`apps/api/src/common/branding.ts`), espelhada no campo `extra` de `CARD_STYLES` no web.
+- **Downgrade ou vencimento:** o modelo extra deixa de aparecer para o cliente (cai no Clássico), mas fica guardado e volta num upgrade; as cores continuam. No painel, quem não tem o recurso vê os cinco modelos com cadeado.
+- **Sem secundária:** as estampas (listras, bolinhas, brilho) usam um tom mais claro ou mais escuro da própria principal, então os modelos novos funcionam com uma cor só.
+- **Leitura do texto:** quando a secundária pede o texto da outra cor (secundária escura sobre principal clara, ou o contrário), a estampa entra com metade da força, para o nome e o contador não sumirem. No Noite o texto é sempre branco, e uma secundária clara entra mais fraca no brilho.
+- **Não feito (a planejar):** imagem de fundo enviada pelo estabelecimento, com cor do texto escolhida por ele.
