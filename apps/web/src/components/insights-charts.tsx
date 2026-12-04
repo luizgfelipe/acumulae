@@ -174,7 +174,7 @@ export default function InsightsCharts({ data }: { data: Insights }) {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={buckets} margin={{ top: 20, right: 4, bottom: 0, left: 0 }}>
                 <CartesianGrid vertical={false} stroke="var(--color-stone-200)" />
-                <XAxis dataKey="short" tickLine={false} axisLine={{ stroke: 'var(--color-stone-300)' }} tick={AXIS_TICK} interval={0} />
+                <XAxis dataKey="short" tickLine={false} axisLine={{ stroke: 'var(--color-stone-300)' }} tick={{ ...AXIS_TICK, fontSize: 11 }} interval={0} />
                 <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={AXIS_TICK} width={36} tickFormatter={n} />
                 <Tooltip cursor={{ fill: 'var(--color-stone-100)' }} content={(p: TipProps<(typeof buckets)[number]>) => <BucketTip {...p} />} />
                 <Bar dataKey="count" fill={SERIES.returning.color} radius={[4, 4, 0, 0]} maxBarSize={BAR_WIDTH} isAnimationActive={animate}>

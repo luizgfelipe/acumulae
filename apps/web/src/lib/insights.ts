@@ -28,8 +28,8 @@ export interface Insights {
   months: 6 | 12;
   currentMonth: string;
   series: InsightsMonth[];
-  /** Mês corrente até agora contra o mesmo trecho do mês anterior. */
-  comparison: { previousMonth: string; current: InsightsPeriod; previous: InsightsPeriod };
+  /** Mês escolhido contra o anterior; `partial` = mês em andamento, comparado com o mesmo trecho do anterior. */
+  comparison: { month: string; partial: boolean; previousMonth: string; current: InsightsPeriod; previous: InsightsPeriod };
   interval: {
     /** Metade dos retornos acontece em até N dias; null = ninguém voltou no período. */
     medianDays: number | null;
@@ -49,6 +49,17 @@ export const monthName = (month: string) => monthDate(month).toLocaleDateString(
 
 /** "2026-12" → "dezembro de 2026". */
 export const monthLong = (month: string) => monthDate(month).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** Meses de `first` a `last` ("AAAA-MM"), do mais recente para o mais antigo. */
+export function monthsBetween(first: string, last: string): string[] {
+  const out: string[] = [];
+  for (let d = monthDate(last); out.length < 60; d.setUTCMonth(d.getUTCMonth() - 1)) {
+    const m = d.toISOString().slice(0, 7);
+    if (m < first) break;
+    out.push(m);
+  }
+  return out;
+}
 
 /** Rótulo do eixo: o ano aparece no primeiro mês e em cada janeiro ("jan/27"). */
 export const monthTick = (month: string, index: number) => (index === 0 || month.endsWith('-01') ? `${monthShort(month)}/${month.slice(2, 4)}` : monthShort(month));
