@@ -54,6 +54,13 @@ Depois entre em `/plataforma`. Os próximos usuários (perfil `ADMIN` ou `DEVELO
 
 Abra o `managerInviteUrl` da resposta (o convite também chega no Mailpit), defina a senha do gestor e crie o programa de fidelidade em **Painel → Programas** (por selo ou por valor gasto). A partir daí o caixa já funciona. O cliente entra pelo `storeSignupQrUrl` (`/e/sushi-x`) ou se cadastra na hora, pelo QR temporário gerado no caixa.
 
+Para ver os indicadores de retorno do painel com dados (13 meses de visitas fictícias, plano Profissional), rode o script abaixo e entre em `/painel` com o gestor que ele mostra no final:
+
+```bash
+cd apps/api
+DATABASE_URL=postgresql://acumulae:acumulae@localhost:5432/acumulae node ../../scripts/seed-demo-indicadores.cjs
+```
+
 > A câmera do caixa só funciona em `localhost` ou HTTPS. Para testar em um celular na rede local, use o campo "Digitar/colar o código manualmente" ou um túnel HTTPS.
 
 ## Desenvolvimento sem Docker (hot reload)

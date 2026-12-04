@@ -113,6 +113,7 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
   | Ícones de selo / imagem própria | 15 / sim | 5 / não | 15 / sim | 15 / sim |
   | Cor secundária e modelos | sim | não | sim | sim |
   | Relatórios e CSV | sim | não | sim | sim |
+  | Indicadores de retorno (variação mensal e gráficos) | sim | não | sim | sim |
   | Painel da rede | não | não | não | sim |
   | Notificações aos clientes por mês, por unidade | 5 | 1 | 5 | 8 (24 com as 3 inclusas) |
   | Suporte | WhatsApp | e-mail | WhatsApp | WhatsApp prioritário |
@@ -261,3 +262,16 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
 - **A escolha fica no navegador** (`localStorage`, chave `acumulae:theme`), não na conta: vale para cliente, caixa e painel naquele aparelho, e o padrão é acompanhar o tema do sistema. Um script no `<head>` (`lib/theme-script.ts`) aplica antes da primeira pintura, para a tela não piscar clara.
 - **Onde troca:** Conta (cliente), rodapé do menu (painel e plataforma) e cabeçalho do caixa.
 - **Pendente:** `public/offline.html` e os e-mails continuam só claros.
+
+## Indicadores de retorno (04/12/2026)
+
+- **Onde:** na própria tela **Indicadores** (`/painel`), abaixo dos números do mês, só nos planos com relatórios (Profissional, Piloto e Rede; `plans.reports`). No Essencial o painel fica como era, sem variação nem gráficos. A API é `GET /api/admin/insights?months=6|12` (403 `PLAN_FEATURE_UNAVAILABLE` fora do plano).
+- **Sem tabela nova:** tudo é calculado na hora a partir de `ledger_entries` (`apps/api/src/admin/insights.service.ts`). Se pesar em estabelecimentos grandes, o caminho é um resumo diário por cliente, não mudar as definições.
+- **Visita = um dia por cliente** (no fuso da instância) com pelo menos um crédito não estornado. Dois lançamentos na mesma compra não viram "retorno no mesmo dia". Os "lançamentos" dos números do mês continuam contando cada crédito.
+- **Novo x recorrente:** novo é o cliente cuja primeira visita no estabelecimento foi naquele mês; recorrente é quem já tinha vindo antes. Vale a primeira visita, não a data do cadastro: quem se cadastrou pelo QR do balcão e nunca recebeu selo não entra.
+- **Intervalo entre visitas:** dias entre uma visita e a seguinte do mesmo cliente, para os retornos que aconteceram no período escolhido. O número em destaque é a **mediana** ("metade dos retornos acontece em até N dias"), porque um cliente que volta depois de 8 meses distorce a média. Faixas: até 7, 8–15, 16–30, 31–60 e mais de 60 dias.
+- **Variação contra o mês anterior:** o mês em andamento compara com o **mesmo tempo decorrido** do mês anterior (dia 4 às 15h contra dia 4 às 15h), não com o mês inteiro, senão todo começo de mês pareceria queda. Sem base de comparação (anterior zerado) a variação não aparece. Os números do mês e os do período de comparação saem da mesma função (`periodFigures`), para não divergirem.
+- **Alcance:** os números são dos clientes que usam o cartão, não de todo o movimento da loja. A tela diz isso.
+- **Gráficos:** Recharts, carregado sob demanda só para quem tem o recurso (`components/insights-charts.tsx`). As cores das séries são variáveis em `globals.css` (`--color-chart-returning`, `--color-chart-new`), conferidas para daltonismo e contraste nos dois temas; o azul da marca (`accent-600`) ficou de fora por ser escuro demais no tema claro e claro demais no escuro. Cada gráfico tem "Ver os números" (tabela) e a dica ao passar o mouse.
+- **Dados de demonstração:** `scripts/seed-demo-indicadores.cjs` cria o estabelecimento `exemplo-indicadores` com 13 meses de visitas e um gestor de teste (só em banco local).
+- **Pendente (próximas etapas):** filtro por unidade; taxa de retorno após a 1ª visita (30/60 dias), frequência, recompensas e mapa de calor por dia e hora; ticket médio (programa por valor), efeito das notificações e clientes em risco. A largura de celular não foi conferida na tela, só no computador.
