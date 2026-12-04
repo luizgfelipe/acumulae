@@ -4,7 +4,8 @@ import { ComponentProps, ReactNode, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, Rectangle, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card } from '@/components/ui';
 import { Insights, InsightsMonth, bucketLabel, bucketShort, monthLong, monthName, monthTick, sharePct } from '@/lib/insights';
-import { WEEKDAYS } from '@/lib/format';
+import Link from 'next/link';
+import { WEEKDAYS, formatMoney, formatShortDate, plural } from '@/lib/format';
 import { LOCALE, tr } from '@/lib/region';
 
 /**
@@ -84,9 +85,9 @@ function NumbersTable({ head, rows }: { head: string[]; rows: Array<Array<string
   );
 }
 
-function ChartCard({ title, subtitle, legend, children }: { title: string; subtitle: string; legend?: ReactNode; children: ReactNode }) {
+function ChartCard({ title, subtitle, legend, wide, children }: { title: string; subtitle: string; legend?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
-    <Card className="p-4 sm:p-5">
+    <Card className={`p-4 sm:p-5 ${wide ? 'lg:col-span-2' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div>
           <h3 className="font-semibold text-stone-900">{title}</h3>
@@ -196,6 +197,9 @@ export default function InsightsCharts({ data }: { data: Insights }) {
       <FrequencyCard data={data} />
       <RewardsCard data={data} animate={animate} />
       <HeatmapCard data={data} />
+      <AtRiskCard data={data} />
+      <AnnouncementsCard data={data} />
+      {data.spend && <SpendCard data={data} spend={data.spend} animate={animate} />}
     </div>
   );
 }
@@ -504,4 +508,176 @@ function BucketTip({ active, payload }: TipProps<{ label: string; count: number;
 
 function cap(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Quem passou do dobro do próprio intervalo habitual: os que sumiram há menos tempo primeiro, com atalho para o cadastro. */
+function AtRiskCard({ data }: { data: Insights }) {
+  const r = data.atRisk;
+  return (
+    <ChartCard
+      title="Clientes em risco de não voltar"
+      subtitle={`Já vieram 3 vezes ou mais e estão sem aparecer há mais que o dobro do intervalo habitual deles (até ${r.maxDays} dias).`}
+    >
+      {r.total > 0 ? (
+        <>
+          <p className="mt-4 text-3xl font-extrabold text-stone-900">{n(r.total)}</p>
+          <p className="text-xs text-stone-500">
+            {r.total === 1 ? 'cliente em risco agora' : 'clientes em risco agora'}
+            {r.total > r.items.length && `. Abaixo, os ${r.items.length} que sumiram há menos tempo`}
+          </p>
+          <ul className="mt-3 divide-y divide-stone-100 text-sm">
+            {r.items.map((c) => (
+              <li key={c.membershipId} className="flex items-baseline justify-between gap-3 py-2">
+                <span className="min-w-0">
+                  <Link href={`/painel/clientes/${c.membershipId}`} className="font-medium transition-colors hover:text-accent-600">
+                    {c.name}
+                  </Link>
+                  <span className="block text-xs text-stone-500">
+                    {plural(c.visits, 'visita', 'visitas')}, vinha a cada {plural(c.usualDays, 'dia', 'dias')}
+                  </span>
+                </span>
+                <span className="shrink-0 text-right text-xs text-stone-600">
+                  <span className="font-semibold tabular-nums text-stone-900">{plural(c.daysSince, 'dia', 'dias')}</span> sem vir
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-stone-500">
+            Para chamar de volta, envie uma{' '}
+            <Link href="/painel/notificacoes" className="font-medium text-accent-600 underline">
+              notificação
+            </Link>
+            . O público mais próximo lá é o de clientes sem visita há 30 dias.
+          </p>
+        </>
+      ) : (
+        <Empty>Nenhum cliente em risco agora: quem costuma vir está vindo no ritmo de sempre.</Empty>
+      )}
+    </ChartCard>
+  );
+}
+
+/** Dos clientes que receberam cada notificação, quantos vieram nos dias seguintes. */
+function AnnouncementsCard({ data }: { data: Insights }) {
+  const a = data.announcements;
+  return (
+    <ChartCard
+      title="Depois das notificações"
+      subtitle={`Dos clientes que receberam cada notificação, quantos vieram nos ${a.windowDays} dias seguintes. Vir depois não prova que foi por causa dela.`}
+    >
+      {a.items.length ? (
+        <ul className="mt-4 space-y-4">
+          {a.items.map((x) => {
+            const share = sharePct(x.came, x.recipients) ?? 0;
+            return (
+              <li key={x.id}>
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-stone-800">{x.title}</span>
+                    <span className="block text-xs text-stone-500">
+                      {formatShortDate(x.sentAt)} · {n(x.recipients)} {x.recipients === 1 ? 'recebeu' : 'receberam'}
+                      {!x.closed && ' · ainda em andamento'}
+                    </span>
+                  </span>
+                  <span className="shrink-0 tabular-nums text-stone-600">
+                    <span className="font-semibold text-stone-900">{share}%</span> · {n(x.came)} {x.came === 1 ? 'veio' : 'vieram'}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 rounded-full bg-stone-100" aria-hidden>
+                  {x.came > 0 && <div className="h-2 rounded-full bg-chart-returning" style={{ width: `${Math.max(share, 1)}%` }} />}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <Empty>Nenhuma notificação enviada nos últimos {data.months} meses.</Empty>
+      )}
+    </ChartCard>
+  );
+}
+
+interface SpendRow {
+  month: string;
+  amountCents: number;
+  purchases: number;
+  /** Valor médio por compra, em centavos; null no mês sem compra. */
+  ticket: number | null;
+}
+
+/** Sem os centavos quando são zero, para o eixo: "R$ 85". */
+const moneyTick = (cents: number) => formatMoney(cents).replace(/[.,]00(?=\D*$)/, '');
+
+/** Programa por valor: ticket médio por mês, com o valor lançado e o número de compras. */
+function SpendCard({ data, spend, animate }: { data: Insights; spend: NonNullable<Insights['spend']>; animate: boolean }) {
+  const rows: SpendRow[] = spend.map((m) => ({ ...m, ticket: m.purchases ? Math.round(m.amountCents / m.purchases) : null }));
+  const amount = rows.reduce((s, m) => s + m.amountCents, 0);
+  const purchases = rows.reduce((s, m) => s + m.purchases, 0);
+  const stats = [
+    { label: 'Ticket médio no período', value: purchases ? formatMoney(Math.round(amount / purchases)) : '—' },
+    { label: tr('Valor lançado', 'Valor registado'), value: formatMoney(amount) },
+    { label: 'Compras', value: n(purchases) },
+  ];
+  return (
+    <ChartCard
+      wide
+      title="Ticket médio"
+      subtitle={tr(
+        `Programa por valor: valor médio de cada compra lançada no cartão, nos últimos ${data.months} meses. Só as compras dos clientes do programa.`,
+        `Programa por valor: valor médio de cada compra registada no cartão, nos últimos ${data.months} meses. Só as compras dos clientes do programa.`,
+      )}
+    >
+      {purchases > 0 ? (
+        <>
+          <dl className="mt-4 grid grid-cols-3 gap-3 sm:max-w-xl">
+            {stats.map((s) => (
+              <div key={s.label}>
+                <dt className="text-xs leading-snug text-stone-500">{s.label}</dt>
+                <dd className="text-lg font-bold text-stone-900">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-3 h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+                <CartesianGrid vertical={false} stroke="var(--color-stone-200)" />
+                <XAxis dataKey="month" tickFormatter={monthTick} tickLine={false} axisLine={{ stroke: 'var(--color-stone-300)' }} tick={AXIS_TICK} minTickGap={4} />
+                <YAxis domain={[0, 'auto']} tickLine={false} axisLine={false} tick={AXIS_TICK} width={64} tickFormatter={moneyTick} />
+                <Tooltip cursor={{ stroke: 'var(--color-stone-300)' }} content={(p: TipProps<SpendRow>) => <SpendTip {...p} />} />
+                <Line
+                  dataKey="ticket"
+                  name="Ticket médio"
+                  stroke="var(--color-chart-spend)"
+                  strokeWidth={2}
+                  dot={{ r: 4, fill: 'var(--color-chart-spend)', stroke: 'var(--color-surface)', strokeWidth: 2 }}
+                  activeDot={{ r: 5 }}
+                  isAnimationActive={animate}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <NumbersTable
+            head={['Mês', 'Ticket médio', tr('Valor lançado', 'Valor registado'), 'Compras']}
+            rows={rows.map((m) => [monthLong(m.month), m.ticket === null ? '—' : formatMoney(m.ticket), formatMoney(m.amountCents), m.purchases])}
+          />
+        </>
+      ) : (
+        <Empty>{tr('Nenhuma compra lançada por valor no período.', 'Nenhuma compra registada por valor no período.')}</Empty>
+      )}
+    </ChartCard>
+  );
+}
+
+function SpendTip({ active, payload }: TipProps<SpendRow>) {
+  const m = payload?.[0]?.payload;
+  if (!active || !m) return null;
+  return (
+    <TooltipBox title={monthLong(m.month)}>
+      <TooltipRow swatch="bg-chart-spend" label="Ticket médio" value={m.ticket === null ? '—' : formatMoney(m.ticket)} />
+      <div className="mt-1 border-t border-stone-200 pt-1">
+        <TooltipRow label={tr('Valor lançado', 'Valor registado')} value={formatMoney(m.amountCents)} />
+        <TooltipRow label="Compras" value={n(m.purchases)} />
+      </div>
+    </TooltipBox>
+  );
 }

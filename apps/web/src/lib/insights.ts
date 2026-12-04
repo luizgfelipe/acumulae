@@ -52,6 +52,12 @@ export interface Insights {
   };
   /** Visitas por dia da semana (1 = segunda … 7 = domingo) e hora; só as combinações com visita. */
   heatmap: Array<{ weekday: number; hour: number; visits: number }>;
+  /** Compras do programa por valor, por mês; null = sem programa por valor. */
+  spend: Array<{ month: string; amountCents: number; purchases: number }> | null;
+  /** Últimas notificações: dos que receberam, quantos vieram nos `windowDays` dias seguintes. `closed` = a janela já passou. */
+  announcements: { windowDays: number; items: Array<{ id: string; title: string; sentAt: string; recipients: number; came: number; closed: boolean }> };
+  /** Clientes que passaram do dobro do próprio intervalo habitual; `total` conta todos, `items` traz os que sumiram há menos tempo. */
+  atRisk: { total: number; maxDays: number; items: Array<{ membershipId: string; name: string; visits: number; usualDays: number; daysSince: number }> };
 }
 
 const monthDate = (month: string) => new Date(`${month}-15T12:00:00Z`);
