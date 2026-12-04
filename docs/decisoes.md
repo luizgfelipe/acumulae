@@ -250,3 +250,14 @@ Complementa a [especificação](../especificacao-mvp.md). Registra o que foi def
 - **A conta não é bloqueada por erros de vários IPs**, para ninguém conseguir travar a conta dos outros: o login fica pausado só em IPs onde ela nunca entrou (até 10 por conta), e o dono recebe um e-mail.
 - **Limites folgados nas rotas públicas**, porque vários clientes podem dividir o IP do Wi-Fi do estabelecimento. Valores em `apps/api/src/auth/rate-limiter.service.ts` (login e "Esqueci minha senha") e `apps/api/src/rate-limit/limits.ts` (demais rotas).
 - Regras completas na RN-13 da especificação.
+
+## Tema claro/escuro (04/12/2026)
+
+- **Troca de paleta, não `dark:` por tela.** As telas usam as cores do Tailwind direto (`text-stone-600`, `bg-brand-50`…). O tema escuro redefine essas variáveis em `apps/web/src/app/globals.css` (`:root[data-theme='dark']`): os tons claros viram fundos escuros e os tons de texto clareiam. Tela nova já sai certa nos dois temas sem classe extra.
+- **Fundos têm nome próprio:** `bg-surface` (cartões, menus, campos) e `bg-canvas` (fundo das telas do painel e do caixa). `bg-white` ficou só para o que é branco nos dois temas (fundo de QR, bolinha do interruptor, logo do estabelecimento).
+- **Preenchimento sob texto branco não muda** (`brand-600`, `red-600`, `emerald-600`). Como os tons 700–900 clareiam no escuro, hover e fim de degradê usam `brand-strong`/`brand-deep`, e os poucos casos restantes usam a variante `dark:`.
+- **Ilhas claras (`.theme-light`):** os cartões com as cores do estabelecimento, os QR codes e a landing continuam claros no tema escuro. As cores do estabelecimento são escolhidas e conferidas contra fundo branco (`contrastRatio` no Perfil); num fundo escuro, uma cor escura sumiria.
+- **A impressão sai sempre clara:** as regras do tema escuro estão dentro de `@media screen`.
+- **A escolha fica no navegador** (`localStorage`, chave `acumulae:theme`), não na conta: vale para cliente, caixa e painel naquele aparelho, e o padrão é acompanhar o tema do sistema. Um script no `<head>` (`lib/theme-script.ts`) aplica antes da primeira pintura, para a tela não piscar clara.
+- **Onde troca:** Conta (cliente), rodapé do menu (painel e plataforma) e cabeçalho do caixa.
+- **Pendente:** `public/offline.html` e os e-mails continuam só claros.
