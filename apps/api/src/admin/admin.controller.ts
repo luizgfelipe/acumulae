@@ -21,7 +21,7 @@ import {
   storeCreateSchema,
   storeUpdateSchema,
 } from './admin.service';
-import { InsightsService, insightsQuerySchema } from './insights.service';
+import { InsightsService, dashboardQuerySchema, insightsQuerySchema } from './insights.service';
 import { ProgramsService, programCreateSchema, programInputSchema } from './programs.service';
 import { ExportQuery, ReportsService, birthdaysQuerySchema, exportQuerySchema, inactiveQuerySchema, staffReportQuerySchema } from './reports.service';
 
@@ -48,8 +48,8 @@ export class AdminController {
   }
 
   @Get('dashboard')
-  dashboard(@CurrentStaff() s: TenantStaff) {
-    return this.admin.dashboard(ctxOf(s));
+  dashboard(@CurrentStaff() s: TenantStaff, @Query(new ZodPipe(dashboardQuerySchema)) q: z.infer<typeof dashboardQuerySchema>) {
+    return this.admin.dashboard(ctxOf(s), q);
   }
 
   /** Indicadores de retorno (Profissional e Rede): novos x recorrentes mês a mês, intervalo entre visitas e comparação com o mês anterior. */

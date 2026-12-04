@@ -1,12 +1,39 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { badRequest } from '../common/errors';
 import { localDay, localToUtc, timeZone } from '../common/time';
 import { effectivePlan, planFeatureError } from '../plans/plans';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AdminCtx } from './admin.service';
 
+/** Mês dos números do painel ("AAAA-MM"); sem ele, o mês corrente. */
+export const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'use AAAA-MM');
+export const dashboardQuerySchema = z.object({ month: monthSchema.optional() });
+
+/** Até quantos meses para trás o painel deixa escolher. */
+export const MAX_MONTHS_BACK = 24;
+
+/**
+ * Período de um mês do painel e o de comparação. O mês em andamento vai até agora e compara com o mesmo tempo
+ * decorrido do mês anterior (não com o mês inteiro); um mês fechado compara com o anterior inteiro.
+ */
+export function monthPeriod(month: string | undefined, now = new Date()) {
+  const currentMonth = localDay(now).slice(0, 7);
+  const m = month ?? currentMonth;
+  const oldest = shiftMonth(currentMonth, -MAX_MONTHS_BACK);
+  if (m > currentMonth || m < oldest) throw badRequest('INVALID_MONTH', `Escolha um mês entre ${oldest} e ${currentMonth}.`);
+  const partial = m === currentMonth;
+  const previousMonth = shiftMonth(m, -1);
+  const start = localToUtc(`${m}-01`);
+  const end = partial ? now : localToUtc(`${shiftMonth(m, 1)}-01`);
+  const prevStart = localToUtc(`${previousMonth}-01`);
+  const prevEnd = partial ? new Date(Math.min(prevStart.getTime() + (now.getTime() - start.getTime()), start.getTime())) : start;
+  return { month: m, currentMonth, previousMonth, partial, start, end, prevStart, prevEnd };
+}
+
 export const insightsQuerySchema = z.object({
+  month: monthSchema.optional(),
   months: z.coerce
     .number()
     .int()
@@ -20,7 +47,9 @@ const INTERVAL_BUCKETS: Array<{ from: number; to: number | null }> = [
   { from: 8, to: 15 },
   { from: 16, to: 30 },
   { from: 31, to: 60 },
-  { from: 61, to: null },
+  { from: 61, to: 90 },
+  { from: 91, to: 180 },
+  { from: 181, to: null },
 ];
 
 /** "AAAA-MM" + n meses. */
@@ -45,7 +74,8 @@ export async function periodFigures(prisma: PrismaService, tenantId: string, fro
     prisma.reward.count({ where: { tenantId, status: 'RESGATADA', redeemedAt: range } }),
   ]);
   return {
-    members: firstCards.length,
+    // Clientes com cartão até o fim do intervalo.
+    members: to ? firstCards.filter((c) => c._min.createdAt && c._min.createdAt < to).length : firstCards.length,
     newMembers: firstCards.filter((c) => c._min.createdAt && c._min.createdAt >= from && (!to || c._min.createdAt < to)).length,
     stamps: (credits._sum.quantity ?? 0) + (reversedCredits._sum.quantity ?? 0),
     entries,
@@ -69,15 +99,10 @@ export class InsightsService {
       throw planFeatureError('Os indicadores de retorno estão disponíveis a partir do plano Profissional.');
     }
     const t = ctx.tenantId;
-    const now = new Date();
-    const month = localDay(now).slice(0, 7);
-    const previousMonth = shiftMonth(month, -1);
-    const firstMonth = shiftMonth(month, -(q.months - 1));
+    // Os números do mês seguem o mês escolhido; os gráficos vão sempre até o mês corrente.
+    const { month, currentMonth, previousMonth, partial, start: curStart, end: curEnd, prevStart, prevEnd } = monthPeriod(q.month);
+    const firstMonth = shiftMonth(currentMonth, -(q.months - 1));
     const firstDay = `${firstMonth}-01`;
-    const curStart = localToUtc(`${month}-01`);
-    const prevStart = localToUtc(`${previousMonth}-01`);
-    // Mês em andamento compara com o mesmo trecho do mês anterior (mesmo tempo decorrido), não com o mês inteiro.
-    const prevEnd = new Date(Math.min(prevStart.getTime() + (now.getTime() - curStart.getTime()), curStart.getTime()));
 
     // `at` = primeiro lançamento do dia, para cortar o período de comparação no mesmo horário.
     const visits = Prisma.sql`
@@ -100,16 +125,16 @@ export class InsightsService {
       this.prisma.$queryRaw<Record<'curVisits' | 'curCustomers' | 'curNew' | 'prevVisits' | 'prevCustomers' | 'prevNew', bigint>[]>`
         ${withFirst}
         SELECT
-          COUNT(*) FILTER (WHERE v.at >= ${curStart}) AS "curVisits",
-          COUNT(DISTINCT v.customer_id) FILTER (WHERE v.at >= ${curStart}) AS "curCustomers",
-          COUNT(DISTINCT v.customer_id) FILTER (WHERE v.at >= ${curStart} AND f.first_day >= ${`${month}-01`}::date) AS "curNew",
+          COUNT(*) FILTER (WHERE v.at >= ${curStart} AND v.at < ${curEnd}) AS "curVisits",
+          COUNT(DISTINCT v.customer_id) FILTER (WHERE v.at >= ${curStart} AND v.at < ${curEnd}) AS "curCustomers",
+          COUNT(DISTINCT v.customer_id) FILTER (WHERE v.at >= ${curStart} AND v.at < ${curEnd} AND f.first_day >= ${`${month}-01`}::date) AS "curNew",
           COUNT(*) FILTER (WHERE v.at < ${prevEnd}) AS "prevVisits",
           COUNT(DISTINCT v.customer_id) FILTER (WHERE v.at < ${prevEnd}) AS "prevCustomers",
           COUNT(DISTINCT v.customer_id) FILTER (WHERE v.at < ${prevEnd} AND f.first_day >= ${`${previousMonth}-01`}::date) AS "prevNew"
         FROM v JOIN f USING (customer_id)
         WHERE v.at >= ${prevStart}`,
       // Dias entre uma visita e a seguinte do mesmo cliente, para os retornos que aconteceram no período.
-      this.prisma.$queryRaw<{ median: number | null; returns: bigint; customers: bigint; b0: bigint; b1: bigint; b2: bigint; b3: bigint; b4: bigint }[]>`
+      this.prisma.$queryRaw<{ median: number | null; returns: bigint; customers: bigint; b0: bigint; b1: bigint; b2: bigint; b3: bigint; b4: bigint; b5: bigint; b6: bigint }[]>`
         WITH v AS (${visits}), g AS (
           SELECT customer_id, day, day - LAG(day) OVER (PARTITION BY customer_id ORDER BY day) AS gap FROM v
         )
@@ -119,9 +144,11 @@ export class InsightsService {
           COUNT(*) FILTER (WHERE gap BETWEEN 8 AND 15) AS b1,
           COUNT(*) FILTER (WHERE gap BETWEEN 16 AND 30) AS b2,
           COUNT(*) FILTER (WHERE gap BETWEEN 31 AND 60) AS b3,
-          COUNT(*) FILTER (WHERE gap > 60) AS b4
+          COUNT(*) FILTER (WHERE gap BETWEEN 61 AND 90) AS b4,
+          COUNT(*) FILTER (WHERE gap BETWEEN 91 AND 180) AS b5,
+          COUNT(*) FILTER (WHERE gap > 180) AS b6
         FROM g WHERE gap IS NOT NULL AND day >= ${firstDay}::date`,
-      periodFigures(this.prisma, t, curStart),
+      periodFigures(this.prisma, t, curStart, partial ? undefined : curEnd),
       periodFigures(this.prisma, t, prevStart, prevEnd),
     ]);
 
@@ -144,14 +171,16 @@ export class InsightsService {
       newCustomers: Number(newN),
       returningCustomers: Number(customersN) - Number(newN),
     });
-    const counts = [gaps.b0, gaps.b1, gaps.b2, gaps.b3, gaps.b4];
+    const counts = [gaps.b0, gaps.b1, gaps.b2, gaps.b3, gaps.b4, gaps.b5, gaps.b6];
 
     return {
       months: q.months,
-      currentMonth: month,
+      currentMonth,
       series,
-      /** Mês corrente até agora contra o mesmo trecho do mês anterior. */
+      /** Mês escolhido contra o anterior; `partial` = mês em andamento, comparado com o mesmo trecho do anterior. */
       comparison: {
+        month,
+        partial,
         previousMonth,
         current: side(current, cmp.curVisits, cmp.curCustomers, cmp.curNew),
         previous: side(previous, cmp.prevVisits, cmp.prevCustomers, cmp.prevNew),

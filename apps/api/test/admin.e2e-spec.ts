@@ -81,6 +81,10 @@ describe('Indicadores de retorno (Profissional)', () => {
     const { pos } = await setup({ plan: 'ESSENCIAL' });
     const r = await pos.get('/api/admin/insights').expect(403);
     expect(r.body.code).toBe('PLAN_FEATURE_UNAVAILABLE');
+    // O painel do mês corrente continua; os meses anteriores são do Profissional.
+    await pos.get('/api/admin/dashboard').expect(200);
+    const prev = monthSp(new Date(new Date(`${monthSp(new Date())}-01T12:00:00Z`).getTime() - 86_400_000));
+    expect((await pos.get(`/api/admin/dashboard?month=${prev}`).expect(403)).body.code).toBe('PLAN_FEATURE_UNAVAILABLE');
   });
 
   it('novos x recorrentes por mês e intervalo entre visitas, com visita = um dia por cliente e sem os estornados', async () => {
@@ -114,7 +118,7 @@ describe('Indicadores de retorno (Profissional)', () => {
 
     // Retornos de A: 30 dias (70 → 40) e 40 dias (40 → hoje).
     expect(r.body.interval).toMatchObject({ medianDays: 35, returns: 2, customers: 1 });
-    expect(r.body.interval.buckets.map((x: { count: number }) => x.count)).toEqual([0, 0, 1, 1, 0]);
+    expect(r.body.interval.buckets.map((x: { count: number }) => x.count)).toEqual([0, 0, 1, 1, 0, 0, 0]);
 
     // Mês corrente até agora: os mesmos números do painel, mais as visitas.
     const d = await pos.get('/api/admin/dashboard').expect(200);
@@ -128,6 +132,18 @@ describe('Indicadores de retorno (Profissional)', () => {
       returningCustomers: 1,
     });
     expect(r.body.comparison.previousMonth).toBe(monthSp(new Date(new Date(`${now}-01T12:00:00Z`).getTime() - 86_400_000)));
+
+    // Mês fechado: o mês inteiro contra o anterior inteiro, no painel e nos indicadores.
+    const past = monthSp(daysAgo(40));
+    const inPast = past === monthSp(daysAgo(70)) ? 2 : 1;
+    const dPast = await pos.get(`/api/admin/dashboard?month=${past}`).expect(200);
+    expect(dPast.body).toMatchObject({ month: past, currentMonth: now, stampsThisMonth: inPast, visitsThisMonth: inPast, members: 0 }); // os cartões foram criados hoje: só os lançamentos foram levados para o passado
+    const rPast = await pos.get(`/api/admin/insights?month=${past}`).expect(200);
+    expect(rPast.body.comparison).toMatchObject({ month: past, partial: false, current: { stamps: inPast, visits: inPast, customers: 1 } });
+    expect(rPast.body.currentMonth).toBe(now);
+    expect(r.body.comparison).toMatchObject({ month: now, partial: true });
+    await pos.get("/api/admin/dashboard?month=2999-01").expect(400);
+    await pos.get("/api/admin/dashboard?month=2026-13").expect(400);
 
     expect((await pos.get('/api/admin/insights?months=12').expect(200)).body.series).toHaveLength(12);
     await pos.get('/api/admin/insights?months=3').expect(400);

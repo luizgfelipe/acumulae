@@ -23,12 +23,12 @@ import {
 import { MAX_STAMP_IMAGE_BYTES, STAMP_ICONS, STAMP_IMAGE_SIDE, allowedStampIcons } from '../common/stamps';
 import { SEGMENTS, SEGMENT_CODES } from '../common/segments';
 import { emailSchema, hexColorSchema, pageSchema, slugSchema, weekdaysSchema } from '../common/schemas';
-import { addDays, localToUtc, startOfMonthLocal } from '../common/time';
+import { addDays, localDay, localToUtc, startOfMonthLocal } from '../common/time';
 import { tr } from '../common/region';
 import { LoyaltyService, pluralize, summarize } from '../loyalty/loyalty.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { InvitesService } from '../staff/invites.service';
-import { periodFigures } from './insights.service';
+import { MAX_MONTHS_BACK, dashboardQuerySchema, monthPeriod, periodFigures, shiftMonth } from './insights.service';
 
 export const brandingUpdateSchema = z
   .object({
@@ -104,18 +104,35 @@ export class AdminService {
     private readonly invites: InvitesService,
   ) {}
 
-  async dashboard(ctx: AdminCtx) {
+  /**
+   * Números do mês. `month` ("AAAA-MM") escolhe um mês anterior, só nos planos com relatórios;
+   * sem ele, o mês corrente até agora.
+   */
+  async dashboard(ctx: AdminCtx, q: z.infer<typeof dashboardQuerySchema> = {}) {
     const t = ctx.tenantId;
-    const since = startOfMonthLocal();
-    const [f, available] = await Promise.all([
-      periodFigures(this.prisma, t, since),
+    const period = monthPeriod(q.month);
+    if (!period.partial && !(await this.plan(t)).reports) {
+      throw planFeatureError('Ver os meses anteriores está disponível a partir do plano Profissional.');
+    }
+    const since = period.start;
+    const [f, available, tenant, firstCard] = await Promise.all([
+      periodFigures(this.prisma, t, since, period.partial ? undefined : period.end),
       this.prisma.reward.count({ where: { tenantId: t, status: 'DISPONIVEL' } }),
+      this.prisma.tenant.findUniqueOrThrow({ where: { id: t }, select: { createdAt: true } }),
+      this.prisma.membership.aggregate({ where: { tenantId: t }, _min: { createdAt: true } }),
     ]);
+    // Primeiro mês com algo para mostrar (o do cadastro ou o do primeiro cartão), até o limite do seletor.
+    const oldest = shiftMonth(period.currentMonth, -MAX_MONTHS_BACK);
+    const started = localDay(new Date(Math.min(tenant.createdAt.getTime(), firstCard._min.createdAt?.getTime() ?? Infinity))).slice(0, 7);
+    const firstMonth = started < oldest ? oldest : started;
     const active = await this.loyalty.activePrograms(this.prisma, t);
     // Com um programa, os selos usam o nome dele ("rodízios"); com vários, o termo genérico.
     const unitLabelPlural = active.length === 1 ? pluralize(active[0].unitLabel, active[0].unitLabelPlural) : tr('selos', 'carimbos');
     return {
       since,
+      month: period.month,
+      currentMonth: period.currentMonth,
+      firstMonth,
       members: f.members,
       newMembersThisMonth: f.newMembers,
       stampsThisMonth: f.stamps,
