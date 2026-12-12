@@ -46,16 +46,19 @@ const ROWS: Row[] = [
   {
     label: 'Notificações aos clientes',
     // Sem unidade extra à venda e com 1 inclusa (Essencial), "por unidade" não diz nada: mostra só o total.
+    // 0 = o plano não inclui notificações: vira "—".
     value: (p) =>
       p.limits.announcementsPerStore === null
         ? 'Ilimitadas'
-        : multiStore(p)
+        : p.limits.announcementsPerStore === 0
+          ? false
+          : multiStore(p)
           ? `${p.limits.announcementsPerStore} por unidade/mês`
           : `${p.limits.announcementsPerStore} por mês`,
     rank: (p) => rankLimit(p.limits.announcementsPerStore),
     hint: (p) => {
       const n = p.limits.announcementsPerStore;
-      if (n === null || !multiStore(p)) return null;
+      if (n === null || n === 0 || !multiStore(p)) return null;
       return p.limits.includedStores > 1
         ? `${n * p.limits.includedStores} por mês com as ${p.limits.includedStores} unidades, para usar em qualquer uma`
         : 'Cada unidade extra soma ao total';

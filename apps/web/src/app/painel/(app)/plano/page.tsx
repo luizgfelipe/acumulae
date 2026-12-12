@@ -92,15 +92,22 @@ export default function PlanPage() {
                 }
               />
               <UsageRow label="Funcionários (com convites pendentes)" usage={plan.limits.staff} />
-              <UsageRow
-                label="Notificações aos clientes neste mês"
-                usage={plan.limits.announcementsPerMonth}
-                hint={`${
-                  plan.limits.announcementsPerMonth.perStore !== null && plan.limits.stores.max !== null && plan.limits.stores.max > 1
-                    ? `${plan.limits.announcementsPerMonth.perStore} por unidade contratada (${plan.limits.stores.max} unidades), para usar em qualquer uma. `
-                    : ''
-                }${tr('O limite renova no dia 1º de cada mês.', 'O limite é renovado no dia 1 de cada mês.')}`}
-              />
+              {plan.limits.announcementsPerMonth.max === 0 ? (
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="font-medium">Notificações aos clientes</span>
+                  <span className="text-stone-500">{tr('Não incluídas no seu plano', 'Não incluídas no seu plano')}</span>
+                </div>
+              ) : (
+                <UsageRow
+                  label="Notificações aos clientes neste mês"
+                  usage={plan.limits.announcementsPerMonth}
+                  hint={`${
+                    plan.limits.announcementsPerMonth.perStore !== null && plan.limits.stores.max !== null && plan.limits.stores.max > 1
+                      ? `${plan.limits.announcementsPerMonth.perStore} por unidade contratada (${plan.limits.stores.max} unidades), para usar em qualquer uma. `
+                      : ''
+                  }${tr('O limite renova no dia 1º de cada mês.', 'O limite é renovado no dia 1 de cada mês.')}`}
+                />
+              )}
             </div>
           </Card>
         </div>
@@ -190,7 +197,8 @@ function Feature({ on, children }: { on: boolean; children: React.ReactNode }) {
 
 /** Sugere o plano seguinte com base no que está no limite. */
 function UpgradeHint({ plan }: { plan: PlanInfo }) {
-  const full = Object.entries(plan.limits).filter(([, u]) => u.max !== null && u.used >= u.max).map(([k]) => k);
+  // max 0 = recurso fora do plano (notificações), não "no limite".
+  const full = Object.entries(plan.limits).filter(([, u]) => u.max !== null && u.max > 0 && u.used >= u.max).map(([k]) => k);
   if (!full.length || plan.plan.code === 'REDE') return null;
   const labels: Record<string, string> = {
     activePrograms: 'programas',

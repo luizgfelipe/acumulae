@@ -213,7 +213,7 @@ export default function AnnouncementsPage() {
             {used}
             {max !== null && ` de ${max}`}
           </span>
-          <span className="block text-xs text-stone-500">{max === null ? 'Sem limite no seu plano' : tr('O limite renova no dia 1º', 'O limite é renovado no dia 1')}</span>
+          <span className="block text-xs text-stone-500">{max === null ? 'Sem limite no seu plano' : max === 0 ? tr('Não incluídas no seu plano', 'Não incluídas no seu plano') : tr('O limite renova no dia 1º', 'O limite é renovado no dia 1')}</span>
         </p>
       </div>
 
@@ -335,7 +335,9 @@ export default function AnnouncementsPage() {
               <div className="mt-4 space-y-3">
                 {blocked && (
                   <Alert kind="warning">
-                    {tr(`Você já usou as ${max} notificações do mês no seu plano.`, `Já usou as ${max} notificações do mês no seu plano.`)}{' '}
+                    {max === 0
+                      ? tr('Seu plano não inclui notificações aos clientes.', 'O seu plano não inclui notificações aos clientes.')
+                      : tr(`Você já usou as ${max} notificações do mês no seu plano.`, `Já usou as ${max} notificações do mês no seu plano.`)}{' '}
                     <Link href="/painel/plano" className="font-semibold underline">
                       {tr('Ver meu plano', 'Ver o meu plano')}
                     </Link>

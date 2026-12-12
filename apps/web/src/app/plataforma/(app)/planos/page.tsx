@@ -66,7 +66,7 @@ export default function PlansPage() {
               <Row label="Funcionários" value={limit(p.maxStaff)} />
               <Row label="Unidades inclusas" value={String(p.includedStores)} />
               <Row label="Unidade extra" value={p.extraStorePriceCents === null ? 'Não vende' : formatMoney(p.extraStorePriceCents)} />
-              <Row label="Avisos por mês, por unidade" value={limit(p.announcementsPerStore)} />
+              <Row label="Avisos por mês, por unidade" value={p.announcementsPerStore === 0 ? 'Não inclui' : limit(p.announcementsPerStore)} />
               <Row label="Ícones de selo" value={String(p.maxStampIcons)} />
               <Row label="Suporte" value={SUPPORT_LABELS[p.supportChannel]} />
             </dl>
@@ -114,14 +114,29 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 /** Limite numérico com a opção "ilimitado" (null). */
-function LimitField({ label, hint, value, onChange, max }: { label: string; hint?: string; value: string | null; onChange: (v: string | null) => void; max: number }) {
+function LimitField({
+  label,
+  hint,
+  value,
+  onChange,
+  max,
+  min = 1,
+}: {
+  label: string;
+  hint?: string;
+  value: string | null;
+  onChange: (v: string | null) => void;
+  max: number;
+  /** 0 só onde o plano pode não ter o recurso (avisos). */
+  min?: number;
+}) {
   return (
     <div className="space-y-1.5">
       <span className="block text-sm font-medium text-stone-700">{label}</span>
       <div className="flex items-center gap-3">
         <Input
           type="number"
-          min={1}
+          min={min}
           max={max}
           step={1}
           value={value ?? ''}
@@ -221,7 +236,14 @@ function PlanForm({ plan, existing, onClose, onSaved }: { plan: Plan | null; exi
         </Field>
         <LimitField label="Programas ativos ao mesmo tempo" value={maxActivePrograms} onChange={setMaxActivePrograms} max={50} />
         <LimitField label="Funcionários" hint="Gestores e atendentes ativos, mais os convites pendentes." value={maxStaff} onChange={setMaxStaff} max={10000} />
-        <LimitField label="Avisos por mês, por unidade" value={announcements} onChange={setAnnouncements} max={10000} />
+        <LimitField
+          label="Avisos por mês, por unidade"
+          hint="0 = o plano não envia avisos aos clientes."
+          value={announcements}
+          onChange={setAnnouncements}
+          max={10000}
+          min={0}
+        />
         <Field label="Unidades inclusas">
           <Input type="number" min={1} max={1000} step={1} value={includedStores} onChange={(e) => setIncludedStores(e.target.value)} required />
         </Field>
