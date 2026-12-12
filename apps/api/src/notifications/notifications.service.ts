@@ -223,6 +223,14 @@ export class AnnouncementsService {
         await this.requireSegment(tx, ctx.tenantId, input.segment);
         const store = await this.requireStore(tx, ctx.tenantId, input.storeId);
         const max = (await effectivePlan(tx, ctx.tenantId)).maxAnnouncements;
+        if (max === 0) {
+          throw planFeatureError(
+            tr(
+              'Seu plano não inclui notificações aos clientes. Mude de plano para enviar.',
+              'O seu plano não inclui notificações aos clientes. Mude de plano para enviar.',
+            ),
+          );
+        }
         if (!withinLimit(await this.usedThisMonth(tx, ctx.tenantId), max)) {
           throw new AppError(
             409,

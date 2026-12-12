@@ -74,8 +74,8 @@ export const planSchema = z.object({
   reports: z.boolean().optional(),
   customerExport: z.boolean().optional(),
   networkDashboard: z.boolean().optional(),
-  /** Notificações por mês, por unidade contratada, aos clientes que aceitaram promoções. */
-  announcementsPerStore: limit(10_000),
+  /** Notificações por mês, por unidade contratada, aos clientes que aceitaram promoções. 0 = o plano não inclui notificações. */
+  announcementsPerStore: z.number().int().min(0).max(10_000).nullable().optional(),
   supportChannel: z.nativeEnum(SupportChannel).optional(),
   /** Aparece na comparação de planos do painel. */
   listed: z.boolean().optional(),

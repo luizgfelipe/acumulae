@@ -252,6 +252,12 @@ describe('Planos: grade, validade e unidades extras', () => {
     expect(edited.body).toMatchObject({ maxStaff: null });
   });
 
+  it('plano sem notificações: aceita 0 avisos por unidade, mas não número negativo', async () => {
+    const r = await platform().put('/api/platform/plans/SEM_AVISO').send({ name: 'Sem aviso', announcementsPerStore: 0 }).expect(200);
+    expect(r.body).toMatchObject({ announcementsPerStore: 0 });
+    await platform().put('/api/platform/plans/SEM_AVISO').send({ name: 'Sem aviso', announcementsPerStore: -1 }).expect(400);
+  });
+
   it('depois da validade vale o Essencial; sem validade volta ao contratado', async () => {
     const t = await createTenant(app, { plan: 'PROFISSIONAL', planExpiresAt: '2099-12-31' });
     let r = await platform().get(`/api/platform/tenants/${t.tenantId}`).expect(200);

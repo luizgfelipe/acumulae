@@ -178,6 +178,21 @@ describe('avisos do estabelecimento', () => {
     expect((await pos.get('/api/admin/announcements').expect(200)).body.usage.used).toBe(0);
   });
 
+  it('plano sem notificações (0 por unidade) não envia', async () => {
+    const essencial = await prisma.plan.findUniqueOrThrow({ where: { code: 'ESSENCIAL' } });
+    const { createdAt: _c, updatedAt: _u, ...fields } = essencial;
+    await prisma.plan.upsert({
+      where: { code: 'SEM_AVISO' },
+      create: { ...fields, code: 'SEM_AVISO', name: 'Sem aviso', announcementsPerStore: 0 },
+      update: { announcementsPerStore: 0 },
+    });
+    const { pos } = await store({ plan: 'SEM_AVISO' });
+    await consenting(pos, true);
+    expect((await pos.get('/api/admin/announcements').expect(200)).body.usage).toEqual({ used: 0, max: 0 });
+    const r = await pos.post('/api/admin/announcements').set('Idempotency-Key', randomUUID()).send({ title: 'Aviso', body: 'Texto do aviso' }).expect(403);
+    expect(r.body.code).toBe('PLAN_FEATURE_UNAVAILABLE');
+  });
+
   it('respeita o limite do plano no mês', async () => {
     const { pos } = await store(); // Essencial: 1 por mês
     await consenting(pos, true);
