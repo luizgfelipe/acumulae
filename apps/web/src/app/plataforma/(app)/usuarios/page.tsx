@@ -21,8 +21,8 @@ interface PlatformUser {
 type Granted = PlatformUser & { created: boolean; setPasswordUrl?: string; setPasswordExpiresAt?: string };
 
 const ROLE_HINT: Record<PlatformRole, string> = {
-  ADMIN: 'Gerencia estabelecimentos e planos.',
-  DEVELOPER: 'Tudo do administrador, mais as telas técnicas e os usuários da plataforma.',
+  ADMIN: 'Cadastra e edita estabelecimentos. Só consulta os planos.',
+  DEVELOPER: 'Tudo do administrador, mais criar e editar planos, as telas técnicas e os usuários da plataforma.',
 };
 
 export default function PlatformUsersPage() {

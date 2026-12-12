@@ -6,7 +6,7 @@ import { Alert, Badge, Button, Card, Field, FullPageSpinner, Input, Modal, Selec
 import { errorMessage, staffApi } from '@/lib/api';
 import { formatMoney, plural } from '@/lib/format';
 import { SUPPORT_LABELS } from '@/lib/plan';
-import { Plan, SupportChannel } from '@/lib/platform';
+import { Plan, SupportChannel, usePlatform } from '@/lib/platform';
 import { useLoad } from '@/lib/use-load';
 
 const CODE = /^[A-Z0-9_]{2,40}$/;
@@ -25,6 +25,8 @@ export default function PlansPage() {
   const { data, error, reload } = useLoad(() => staffApi<Plan[]>('/api/platform/plans'), []);
   /** Plano em edição; 'new' = criando. */
   const [editing, setEditing] = useState<Plan | 'new' | null>(null);
+  /** Criar e editar plano é só do DEVELOPER (a API também recusa); o ADMIN só consulta. */
+  const canEdit = usePlatform().role === 'DEVELOPER';
 
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <FullPageSpinner />;
@@ -36,13 +38,17 @@ export default function PlansPage() {
           <h1 className="text-2xl font-bold">Planos</h1>
           <p className="text-stone-600">Limites e recursos de cada plano de contratação.</p>
         </div>
-        <Button onClick={() => setEditing('new')}>Novo plano</Button>
+        {canEdit && <Button onClick={() => setEditing('new')}>Novo plano</Button>}
       </div>
 
-      <Alert kind="info">
-        Alterar um plano vale na hora para todos os estabelecimentos que estão nele. Reduzir um limite não desativa o que já existe: só impede criar ou
-        ativar além dele.
-      </Alert>
+      {canEdit ? (
+        <Alert kind="info">
+          Alterar um plano vale na hora para todos os estabelecimentos que estão nele. Reduzir um limite não desativa o que já existe: só impede criar
+          ou ativar além dele.
+        </Alert>
+      ) : (
+        <Alert kind="info">Somente consulta: criar e editar planos é só para o perfil Desenvolvedor.</Alert>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {data.map((p) => (
@@ -79,16 +85,18 @@ export default function PlansPage() {
                 </li>
               ))}
             </ul>
-            <div className="mt-4">
-              <Button size="sm" variant="secondary" onClick={() => setEditing(p)}>
-                Editar
-              </Button>
-            </div>
+            {canEdit && (
+              <div className="mt-4">
+                <Button size="sm" variant="secondary" onClick={() => setEditing(p)}>
+                  Editar
+                </Button>
+              </div>
+            )}
           </Card>
         ))}
       </div>
 
-      {editing && (
+      {canEdit && editing && (
         <PlanForm
           key={editing === 'new' ? 'new' : editing.code}
           plan={editing === 'new' ? null : editing}
