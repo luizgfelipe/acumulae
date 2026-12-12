@@ -71,7 +71,7 @@ describe('Primeiro acesso', () => {
 });
 
 describe('Papéis', () => {
-  it('ADMIN gerencia estabelecimentos e planos, mas não entra nas telas técnicas', async () => {
+  it('ADMIN gerencia estabelecimentos e consulta os planos, mas não altera plano nem entra nas telas técnicas', async () => {
     const admin = await platformAgent(app, 'ADMIN');
     const slug = `adm-${uniq()}`;
     const created = await admin.agent
@@ -87,7 +87,6 @@ describe('Papéis', () => {
     await admin.agent.post(`/api/platform/tenants/${id}/suspend`).expect(200);
     await admin.agent.post(`/api/platform/tenants/${id}/reactivate`).expect(200);
     await admin.agent.get('/api/platform/plans').expect(200);
-    await admin.agent.put('/api/platform/plans/DOADMIN').send({ name: 'Do admin' }).expect(200);
     const segments = await admin.agent.get('/api/platform/segments').expect(200);
     expect(segments.body).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'PIZZARIA', label: 'Pizzaria' })]));
 
@@ -98,6 +97,9 @@ describe('Papéis', () => {
       ['get', '/api/platform/users'],
       ['post', '/api/platform/users'],
       ['patch', `/api/platform/users/${admin.id}`],
+      // Planos: o ADMIN só consulta; criar ou alterar é do DEVELOPER.
+      ['put', '/api/platform/plans/DOADMIN'],
+      ['put', '/api/platform/plans/ESSENCIAL'],
     ] as const) {
       const r = await admin.agent[method](url).send({}).expect(403);
       expect(r.body.code).toBe('PLATFORM_ROLE_REQUIRED');
@@ -112,6 +114,7 @@ describe('Papéis', () => {
     const t = await createTenant(app);
     await dev.agent.get(`/api/platform/tenants/${t.tenantId}`).expect(200);
     await dev.agent.patch(`/api/platform/tenants/${t.tenantId}`).send({ name: 'Pelo dev' }).expect(200);
+    await dev.agent.put('/api/platform/plans/DODEV').send({ name: 'Do dev' }).expect(200);
     const push = await dev.agent.get('/api/platform/push').expect(200);
     expect(push.body).toHaveProperty('queue.pending');
     const rec = await dev.agent.post(`/api/platform/reconcile?tenantId=${t.tenantId}`).expect(200);

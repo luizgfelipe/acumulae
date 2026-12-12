@@ -33,8 +33,8 @@ import {
 
 /**
  * API administrativa da plataforma (seção 5.10). Autenticada pela chave (X-Platform-Key) ou pela sessão de
- * um usuário com papel de plataforma. ADMIN e DEVELOPER gerenciam estabelecimentos e planos; as rotas
- * técnicas (marcadas com @PlatformRoles('DEVELOPER')) são só do DEVELOPER.
+ * um usuário com papel de plataforma. ADMIN e DEVELOPER gerenciam estabelecimentos e consultam os planos; criar ou
+ * alterar plano e as rotas técnicas (marcadas com @PlatformRoles('DEVELOPER')) são só do DEVELOPER.
  */
 @Controller('api/platform')
 @UseGuards(PlatformGuard)
@@ -77,7 +77,9 @@ export class PlatformController {
     return this.platform.listPlans();
   }
 
+  /** Criar ou alterar plano vale na hora para todos os estabelecimentos que estão nele: só o DEVELOPER. O ADMIN só consulta. */
   @Put('plans/:code')
+  @PlatformRoles('DEVELOPER')
   upsertPlan(@Param('code') code: string, @Body(new ZodPipe(planSchema)) body: z.infer<typeof planSchema>) {
     return this.platform.upsertPlan(planCodeSchema.parse(code), body);
   }

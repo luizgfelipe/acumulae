@@ -34,8 +34,8 @@ enum StaffRole {
   ATTENDANT
 }
 
-/// Papel na área da plataforma (/plataforma). ADMIN gerencia estabelecimentos e planos;
-/// DEVELOPER faz o mesmo e ainda vê as telas técnicas e os usuários da plataforma.
+/// Papel na área da plataforma (/plataforma). ADMIN gerencia estabelecimentos e só consulta os planos;
+/// DEVELOPER faz o mesmo e ainda cria e altera planos, vê as telas técnicas e os usuários da plataforma.
 enum PlatformRole {
   ADMIN
   DEVELOPER
