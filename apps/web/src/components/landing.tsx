@@ -613,24 +613,31 @@ interface PlanCard {
 
 /**
  * O que cada plano inclui, sem preço (o valor é combinado pelo contato). Texto fixo: espelha a grade padrão de
- * apps/api/src/plans/plans.ts (Essencial, Profissional e Rede). Se a grade mudar na plataforma, atualize aqui.
+ * apps/api/src/plans/plans.ts (Essencial, Profissional e Rede) e o Básico, criado na plataforma (/plataforma),
+ * que só existe no banco. Se a grade mudar na plataforma, atualize aqui.
  */
 const PLANS: PlanCard[] = tr(
   [
     {
-      name: 'Essencial',
-      tagline: 'Para começar a fidelizar.',
+      name: 'Básico',
+      tagline: 'Para dar o primeiro passo.',
       features: [
         '1 programa de fidelidade',
         '1 unidade',
-        'Gestor e mais 1 funcionário',
+        '1 acesso, o do gestor',
         'Caixa com QR do cliente, QR temporário e telefone',
         'Painel com clientes, histórico e números do mês',
         `Cartão com logo, duas cores e ${BASE_CARD_STYLES} modelos`,
-        '5 ícones de selo',
+        '1 ícone de selo',
         '1 notificação aos clientes por mês',
         'Suporte por e-mail',
       ],
+    },
+    {
+      name: 'Essencial',
+      tagline: 'Para começar a fidelizar.',
+      lead: 'Tudo do Básico, e mais:',
+      features: ['Gestor e mais 1 funcionário', '5 ícones de selo', '3 notificações aos clientes por mês'],
     },
     {
       name: 'Profissional',
@@ -665,19 +672,25 @@ const PLANS: PlanCard[] = tr(
   ],
   [
     {
-      name: 'Essencial',
-      tagline: 'Para começar a fidelizar.',
+      name: 'Básico',
+      tagline: 'Para dar o primeiro passo.',
       features: [
         '1 programa de fidelização',
         '1 unidade',
-        'Gestor e mais 1 funcionário',
+        '1 acesso, o do gestor',
         'Balcão com QR do cliente, QR temporário e telemóvel',
         'Painel com clientes, histórico e números do mês',
         `Cartão com logótipo, duas cores e ${BASE_CARD_STYLES} modelos`,
-        '5 ícones de carimbo',
+        '1 ícone de carimbo',
         '1 notificação aos clientes por mês',
         'Suporte por e-mail',
       ],
+    },
+    {
+      name: 'Essencial',
+      tagline: 'Para começar a fidelizar.',
+      lead: 'Tudo do Básico, e mais:',
+      features: ['Gestor e mais 1 funcionário', '5 ícones de carimbo', '3 notificações aos clientes por mês'],
     },
     {
       name: 'Profissional',
@@ -724,13 +737,13 @@ function Plans() {
             'Veja o que cada um inclui e fale connosco: ajudamos a escolher e indicamos os valores.',
           )}
         />
-        <div className="mt-14 grid items-start gap-6 lg:grid-cols-3">
+        <div className="mt-14 grid items-start gap-6 sm:grid-cols-2 xl:grid-cols-4 xl:gap-5">
           {PLANS.map((p) => (
             <div
               key={p.name}
               className={cx(
-                'relative flex flex-col rounded-3xl p-6 sm:p-7',
-                p.featured ? 'bg-stone-900 text-white shadow-2xl shadow-stone-900/20 lg:-mt-4 lg:pb-9' : 'border border-stone-200 bg-secondary-50/60 text-stone-900',
+                'relative flex flex-col rounded-3xl p-6 sm:p-7 xl:p-6',
+                p.featured ? 'bg-stone-900 text-white shadow-2xl shadow-stone-900/20 xl:-mt-4 xl:pb-9' : 'border border-stone-200 bg-secondary-50/60 text-stone-900',
               )}
             >
               {p.featured && (
