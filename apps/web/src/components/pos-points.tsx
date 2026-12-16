@@ -156,6 +156,8 @@ export function PointsActions({
   const [modal, setModal] = useState<'redeem' | 'migrate' | null>(null);
   /** Total da compra no resgate: começa com a soma dos produtos, e o caixa inclui o que mais houver. */
   const [purchase, setPurchase] = useState<number | null>(null);
+  /** Pontos que o cliente quer usar: null = todos os que couberem na compra; 0 = campo vazio. */
+  const [chosen, setChosen] = useState<number | null>(null);
   const [oldPoints, setOldPoints] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,13 +166,18 @@ export function PointsActions({
   const total = cartTotals(c.products, cart);
   const { missing, minPoints, valueCents, balanceCents } = c.points;
   const canUse = c.balance > 0 && missing === 0 && c.redeem.allowed;
-  const d = purchase ? pointsDiscount(c.balance, purchase, valueCents) : null;
+  /** Máximo de pontos que cabe nesta compra. */
+  const max = purchase ? pointsDiscount(c.balance, purchase, valueCents).points : 0;
+  const using = chosen ?? max;
+  const d = purchase && using >= 1 && using <= max && !overLimit(purchase) ? pointsDiscount(using, purchase, valueCents) : null;
 
   function open(m: 'redeem' | 'migrate') {
     key.current = newIdempotencyKey();
     setError(null);
-    if (m === 'redeem') setPurchase(total.amountCents || null);
-    else setOldPoints(null);
+    if (m === 'redeem') {
+      setPurchase(total.amountCents || null);
+      setChosen(null);
+    } else setOldPoints(null);
     setModal(m);
   }
 
@@ -207,7 +214,7 @@ export function PointsActions({
   const redeem = () =>
     post<{ pointsUsed: number; discountCents: number; toPayCents: number; card: { balance: number } }>(
       'points/redemptions',
-      { purchaseCents: purchase, points: d?.points },
+      { purchaseCents: purchase, points: d?.points, pointValueCents: valueCents },
       (r) => ({
         kind: 'success',
         keep: true,
@@ -259,7 +266,7 @@ export function PointsActions({
           </p>
           {missing > 0 ? (
             <p className="mt-1 text-sm text-stone-600">
-              O primeiro resgate é a partir de {minPoints} pontos. {missing === 1 ? 'Falta' : 'Faltam'} {pts(missing)}.
+              Para usar, é preciso ter pelo menos {minPoints} pontos. {missing === 1 ? 'Falta' : 'Faltam'} {pts(missing)}.
             </p>
           ) : c.redeem.allowed ? (
             <Button size="lg" variant="success" className="mt-3 w-full" onClick={() => open('redeem')} disabled={busy}>
@@ -294,18 +301,53 @@ export function PointsActions({
               autoFocus
             />
           </Field>
-          {d && d.points > 0 && !overLimit(purchase!) && (
+          {max > 0 && !overLimit(purchase ?? 0) && (
+            <div className="flex items-end gap-2">
+              <div className="flex-1">
+                <Field
+                  label="Pontos a usar"
+                  hint={`O cliente tem ${pts(c.balance)}. Nesta compra, até ${max}.`}
+                  error={using > max ? `Nesta compra dá para usar até ${pts(max)}.` : null}
+                >
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={max}
+                    value={using || ''}
+                    onChange={(e) => {
+                      setChosen(Math.max(0, Math.floor(Number(e.target.value) || 0)));
+                      key.current = newIdempotencyKey();
+                    }}
+                  />
+                </Field>
+              </div>
+              <Button
+                variant="secondary"
+                className="mb-[1.375rem] shrink-0"
+                disabled={using === max}
+                onClick={() => {
+                  setChosen(null);
+                  key.current = newIdempotencyKey();
+                }}
+              >
+                Usar todos
+              </Button>
+            </div>
+          )}
+          {/* Fica na tela mesmo com a quantidade inválida, para a janela não mudar de altura enquanto se digita. */}
+          {max > 0 && !overLimit(purchase ?? 0) && (
             <dl className="space-y-1.5 rounded-xl bg-stone-50 px-4 py-3 text-sm tabular-nums">
-              <Line label="Pontos usados" value={`${d.points} de ${c.balance}`} />
-              <Line label="Desconto" value={`− ${formatMoney(d.discountCents)}`} />
+              <Line label="Saldo depois" value={d ? pts(c.balance - d.points) : '—'} />
+              <Line label="Desconto" value={d ? `− ${formatMoney(d.discountCents)}` : '—'} />
               <div className="flex items-baseline justify-between border-t border-stone-200 pt-2">
                 <dt className="font-semibold">Cliente paga</dt>
-                <dd className="text-2xl font-extrabold">{formatMoney(d.toPayCents)}</dd>
+                <dd className="text-2xl font-extrabold">{d ? formatMoney(d.toPayCents) : '—'}</dd>
               </div>
             </dl>
           )}
           {overLimit(purchase ?? 0) && <OverLimitAlert />}
-          {d?.points === 0 && <Alert kind="warning">A compra é menor que o valor de 1 ponto ({formatMoney(valueCents)}).</Alert>}
+          {!!purchase && max === 0 && <Alert kind="warning">A compra é menor que o valor de 1 ponto ({formatMoney(valueCents)}).</Alert>}
           <p className="text-sm text-stone-500">
             {tr(
               'Compra com desconto de pontos não dá pontos novos: não lance os produtos depois.',
@@ -325,7 +367,7 @@ export function PointsActions({
             <Button variant="secondary" onClick={close} disabled={busy}>
               Cancelar
             </Button>
-            <Button variant="success" onClick={redeem} loading={busy} disabled={!d?.points || overLimit(purchase ?? 0)}>
+            <Button variant="success" onClick={redeem} loading={busy} disabled={!d}>
               Confirmar
             </Button>
           </div>

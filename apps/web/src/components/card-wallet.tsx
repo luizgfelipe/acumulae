@@ -445,7 +445,7 @@ function CardBody({ card: c }: { card: MembershipCard }) {
   return (
     <div className="space-y-2 px-4 py-3">
       {!c.points && <ProgressBar value={shown} max={c.goal} color={th.accent} />}
-      {/* Por pontos só há barra enquanto o mínimo do primeiro resgate vale. */}
+      {/* Por pontos só há barra se o programa tem um mínimo. */}
       {!!c.points?.minPoints && <ProgressBar value={Math.round(pointsProgress(c.points, c.balance) * 100)} max={100} color={th.accent} />}
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         {c.points ? (

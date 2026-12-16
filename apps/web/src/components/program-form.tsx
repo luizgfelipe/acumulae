@@ -23,7 +23,7 @@ export interface ProgramFields {
   maxAmountPerEntryCents: number | null;
   /** PONTOS: quanto vale 1 ponto, em centavos. */
   pointValueCents: number | null;
-  /** PONTOS: saldo mínimo para o primeiro resgate; null = a partir de 1 ponto. */
+  /** PONTOS: saldo mínimo para usar os pontos, em todo resgate; null = a partir de 1 ponto. */
   minRedeemPoints: number | null;
   /** PONTOS: o caixa pode lançar os pontos do cartão antigo, até o máximo por cliente. */
   migrationEnabled: boolean;
@@ -89,7 +89,7 @@ export function ProgramForm({
   submitLabel: string;
   onSubmit: (p: ProgramFields) => Promise<void>;
   extra?: React.ReactNode;
-  /** Programa com clientes: o tipo e o valor do selo não mudam mais. */
+  /** Programa com clientes: o tipo e o valor do selo não mudam mais (o valor do ponto pode mudar). */
   valueLocked?: boolean;
 }) {
   const [p, setP] = useState<ProgramFields>(initial);
@@ -178,7 +178,7 @@ export function ProgramForm({
         </div>
         {valueLocked && (
           <p className="mt-1.5 text-xs text-stone-500">
-            Este programa já tem clientes: o tipo{byValue ? tr(' e o valor do selo', ' e o valor do carimbo') : byPoints ? ' e o valor do ponto' : ''} não podem mudar. Para outra regra, crie um programa novo.
+            Este programa já tem clientes: o tipo{byValue ? tr(' e o valor do selo não podem mudar', ' e o valor do carimbo não podem mudar') : ' não pode mudar'}. Para outra regra, crie um programa novo.
           </p>
         )}
       </fieldset>
@@ -203,7 +203,7 @@ export function ProgramForm({
         </div>
       )}
 
-      {byPoints && <PointsFields p={p} setP={setP} valueLocked={valueLocked} />}
+      {byPoints && <PointsFields p={p} setP={setP} currentValue={valueLocked ? initial.pointValueCents : null} />}
 
       {!byPoints && (
         <>
@@ -290,16 +290,20 @@ export function ProgramForm({
 
 const intOrNull = (v: string) => (v ? Number(v) : null);
 
-/** Regras do programa por pontos: valor do ponto, mínimo para começar a trocar e pontos do cartão antigo. */
-function PointsFields({ p, setP, valueLocked }: { p: ProgramFields; setP: (p: ProgramFields) => void; valueLocked: boolean }) {
+/**
+ * Regras do programa por pontos: valor do ponto, mínimo para usar e pontos do cartão antigo.
+ * `currentValue`: valor do ponto em uso, se o programa já tem clientes (mudar afeta o saldo deles).
+ */
+function PointsFields({ p, setP, currentValue }: { p: ProgramFields; setP: (p: ProgramFields) => void; currentValue: number | null }) {
+  const valueChanged = !!currentValue && !!p.pointValueCents && p.pointValueCents !== currentValue;
   return (
     <>
       <div className="space-y-3 rounded-xl border border-brand-100 bg-brand-50/50 p-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="1 ponto vale" hint="Desconto que cada ponto dá na compra.">
-            <MoneyInput cents={p.pointValueCents} onCents={(v) => setP({ ...p, pointValueCents: v })} disabled={valueLocked} required />
+            <MoneyInput cents={p.pointValueCents} onCents={(v) => setP({ ...p, pointValueCents: v })} required />
           </Field>
-          <Field label="Mínimo para começar a trocar" hint="Só no primeiro resgate. Vazio = a partir de 1 ponto.">
+          <Field label="Mínimo para usar os pontos" hint="Saldo que o cliente precisa ter. Vazio = a partir de 1 ponto.">
             <Input
               type="number"
               inputMode="numeric"
@@ -314,10 +318,16 @@ function PointsFields({ p, setP, valueLocked }: { p: ProgramFields; setP: (p: Pr
         {!!p.pointValueCents && (
           <p className="text-xs text-stone-600">
             {p.minRedeemPoints
-              ? `O cliente começa a trocar com ${pts(p.minRedeemPoints)}, que valem ${formatMoney(p.minRedeemPoints * p.pointValueCents)}. Depois do primeiro resgate, usa a partir de 1 ponto.`
+              ? `O cliente só usa os pontos quando tem pelo menos ${pts(p.minRedeemPoints)} de saldo, que valem ${formatMoney(p.minRedeemPoints * p.pointValueCents)}.`
               : `Ex.: 50 pontos valem ${formatMoney(50 * p.pointValueCents)} de desconto.`}{' '}
             A compra com desconto não dá pontos.
           </p>
+        )}
+        {valueChanged && (
+          <Alert kind="warning">
+            O novo valor vale na hora para os pontos que os clientes já têm: 100 pontos passam de {formatMoney(100 * currentValue)} para{' '}
+            {formatMoney(100 * p.pointValueCents!)}. Os descontos já dados não mudam.
+          </Alert>
         )}
       </div>
       <div className="rounded-xl border border-stone-200 p-3">

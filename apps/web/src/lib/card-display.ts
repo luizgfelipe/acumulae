@@ -36,7 +36,7 @@ type Sortable = {
   balance: number;
   goal: number;
   rewardsAvailable: number;
-  /** Programa por pontos: a "meta" é o mínimo para começar a usar. null nos outros. */
+  /** Programa por pontos: a "meta" é o mínimo para poder usar. null nos outros. */
   points: PointsInfo | null;
   lastVisitAt: string | null;
   programActive: boolean;
@@ -55,7 +55,7 @@ export function isAlmostThere(c: Sortable) {
   return !cardDisplay(c).complete && missing > 0 && missing <= Math.max(1, Math.ceil(c.goal * 0.2));
 }
 
-/** Quanto falta para começar a usar os pontos (0 a 1; 1 = já pode usar). */
+/** Quanto falta para poder usar os pontos (0 a 1; 1 = já pode usar). */
 export function pointsProgress(p: PointsInfo, balance: number) {
   if (balance > 0 && p.missing === 0) return 1;
   return p.minPoints ? Math.min(1, balance / p.minPoints) : 0;

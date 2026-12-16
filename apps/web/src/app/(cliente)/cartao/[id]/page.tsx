@@ -478,7 +478,7 @@ function LeftoverMeter({ d, color }: { d: Detail; color: string }) {
   );
 }
 
-/** Saldo do programa por pontos: quantos pontos, quanto valem e o progresso até poder começar a usar. */
+/** Saldo do programa por pontos: quantos pontos, quanto valem e o progresso até o mínimo para usar. */
 function PointsBalance({ p, balance, color }: { p: PointsInfo; balance: number; color: string }) {
   const ready = balance > 0 && p.missing === 0;
   return (
