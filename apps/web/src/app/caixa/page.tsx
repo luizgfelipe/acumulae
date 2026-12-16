@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { QrScanner } from '@/components/qr-scanner';
+import { Cart, PointsActions, ProductPicker, cartItems, cartTotals, overLimit } from '@/components/pos-points';
 import { ProgressBar } from '@/components/stamps';
 import { ThemeButton } from '@/components/theme-toggle';
 import { Alert, Badge, Button, FullPageSpinner, Input, Modal, Spinner, TenantAvatar, cx } from '@/components/ui';
@@ -13,6 +14,7 @@ import { ApiError, errorMessage, newIdempotencyKey, staffApi } from '@/lib/api';
 import { cardDisplay } from '@/lib/card-display';
 import { MoneyInput } from '@/components/money-input';
 import { formatMoney, formatTime, maskPhoneInput, plural } from '@/lib/format';
+import { PointProduct, PointsInfo, pts } from '@/lib/points';
 import { tr } from '@/lib/region';
 import { staffLogout, useStaff } from '@/lib/staff';
 import { amountLimit, convertAmount } from '@/lib/value';
@@ -25,8 +27,13 @@ interface ProgramView {
   programId: string;
   programName: string;
   programActive: boolean;
-  /** SELO: lança selos. VALOR: lança o valor da compra. */
-  kind: 'SELO' | 'VALOR';
+  /** SELO: lança selos. VALOR: lança o valor da compra. PONTOS: escolhe os produtos. */
+  kind: 'SELO' | 'VALOR' | 'PONTOS';
+  points: PointsInfo | null;
+  /** Programa por pontos: produtos ativos. */
+  products: PointProduct[];
+  /** Programa por pontos: pode lançar os pontos do cartão antigo deste cliente. */
+  migration: { maxPoints: number } | null;
   stampValueCents: number | null;
   carryOverExcess: boolean;
   balance: number;
@@ -54,7 +61,9 @@ interface CustomerView {
 
 interface Recent {
   id: string;
-  type: 'CREDITO' | 'RESGATE';
+  type: 'CREDITO' | 'RESGATE' | 'MIGRACAO';
+  /** Programa por pontos: desconto do resgate. */
+  discountCents: number | null;
   quantity: number;
   /** Programa por valor: valor da compra. */
   amountCents: number | null;
@@ -71,6 +80,8 @@ interface Flash {
   kind: 'success' | 'error';
   title: string;
   detail?: string;
+  /** Fica na tela até o atendente fechar (ex.: quanto cobrar depois do desconto). */
+  keep?: boolean;
 }
 
 export default function PosPage() {
@@ -89,7 +100,7 @@ export default function PosPage() {
   }, [me, loadRecent]);
 
   useEffect(() => {
-    if (!flash) return;
+    if (!flash || flash.keep) return;
     const t = setTimeout(() => setFlash(null), flash.kind === 'success' ? 4000 : 6000);
     return () => clearTimeout(t);
   }, [flash]);
@@ -156,7 +167,7 @@ export default function PosPage() {
             )}
           </Alert>
         )}
-        {flash && (
+        {flash && (!flash.keep || mode.kind === 'home') && (
           <div
             className={cx(
               'rounded-2xl px-5 py-4 text-white shadow-lg',
@@ -166,6 +177,11 @@ export default function PosPage() {
           >
             <p className="text-lg font-bold">{flash.title}</p>
             {flash.detail && <p className="text-sm opacity-90">{flash.detail}</p>}
+            {flash.keep && (
+              <button type="button" onClick={() => setFlash(null)} className="mt-2 rounded-lg bg-white/20 px-3 py-1.5 text-sm font-semibold hover:bg-white/30">
+                OK
+              </button>
+            )}
           </div>
         )}
 
@@ -530,7 +546,13 @@ function CustomerStep({ view, onBack, onDone }: { view: CustomerView; onBack: ()
           <ProgramPicker programs={view.programs} value={c.programId} onChange={selectProgram} />
         </div>
 
-        <div className="mt-4 space-y-2">
+        {c.points && (
+          <div className="mt-4 flex items-baseline justify-between">
+            <span className="text-sm text-stone-600">{view.programs.length > 1 ? c.programName : 'Saldo'}</span>
+            <span className="text-xl font-bold tabular-nums">{pts(c.balance)}</span>
+          </div>
+        )}
+        <div className={cx('mt-4 space-y-2', c.points && 'hidden')}>
           <div className="flex items-baseline justify-between">
             <span className="text-sm text-stone-600">{view.programs.length > 1 ? c.programName : 'Progresso'}</span>
             <span className="text-xl font-bold tabular-nums">
@@ -556,6 +578,17 @@ function CustomerStep({ view, onBack, onDone }: { view: CustomerView; onBack: ()
         </div>
       </div>
 
+      {c.points && (
+        <PointsActions
+          key={c.programId}
+          c={{ ...c, points: c.points }}
+          customerRef={view.customerRef}
+          customerName={view.name}
+          byPhone={view.source === 'TELEFONE'}
+          onDone={onDone}
+        />
+      )}
+
       {/* Com recompensa disponível, usar a recompensa é a ação principal. */}
       {c.rewardsAvailable > 0 && (
         <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-5 text-emerald-950">
@@ -575,7 +608,7 @@ function CustomerStep({ view, onBack, onDone }: { view: CustomerView; onBack: ()
         </div>
       )}
 
-      {c.programActive ? (
+      {c.points ? null : c.programActive ? (
         <div className="rounded-2xl border border-stone-200 bg-surface p-5">
           {byValue ? (
             <>
@@ -727,12 +760,14 @@ interface CheckoutToken {
   programName: string;
 }
 
-/** "R$ 45,00" no programa por valor; senão a quantidade de selos. */
-const tokenLabel = (t: CheckoutToken) => (t.amountCents != null ? formatMoney(t.amountCents) : `+${t.quantity}`);
+/** "R$ 45,00" no programa por valor (os selos só saem no uso); senão a quantidade de selos ou pontos. */
+const tokenLabel = (t: CheckoutToken) => (t.quantity === 0 && t.amountCents != null ? formatMoney(t.amountCents) : `+${t.quantity}`);
 
 function CheckoutStep({ onBack, onDone }: { onBack: () => void; onDone: (f: Flash) => void }) {
   const [qty, setQty] = useState(1);
   const [amount, setAmount] = useState<number | null>(null);
+  /** Programa por pontos: produtos da compra. */
+  const [cart, setCart] = useState<Cart>({});
   const [programs, setPrograms] = useState<ProgramView[] | null>(null);
   const [programId, setProgramId] = useState('');
   const [token, setToken] = useState<CheckoutToken | null>(null);
@@ -751,6 +786,8 @@ function CheckoutStep({ onBack, onDone }: { onBack: () => void; onDone: (f: Flas
 
   const selected = programs?.find((p) => p.programId === programId) ?? null;
   const byValue = selected?.kind === 'VALOR';
+  const byPoints = selected?.kind === 'PONTOS';
+  const cartTotal = cartTotals(selected?.products ?? [], cart);
   const overMax = byValue && !!amount && amount > amountLimit(selected?.maxAmountPerEntryCents);
 
   async function generate() {
@@ -760,7 +797,7 @@ function CheckoutStep({ onBack, onDone }: { onBack: () => void; onDone: (f: Flas
       setToken(
         await staffApi<CheckoutToken>('/api/pos/checkout-tokens', {
           method: 'POST',
-          body: { programId: programId || undefined, ...(byValue ? { amountCents: amount } : { quantity: qty }) },
+          body: { programId: programId || undefined, ...(byPoints ? { items: cartItems(cart) } : byValue ? { amountCents: amount } : { quantity: qty }) },
         }),
       );
     } catch (e) {
@@ -851,6 +888,7 @@ function CheckoutStep({ onBack, onDone }: { onBack: () => void; onDone: (f: Flas
                 setProgramId(id);
                 setAmount(null);
                 setQty(1);
+                setCart({});
               }}
             />
           </div>
@@ -860,7 +898,9 @@ function CheckoutStep({ onBack, onDone }: { onBack: () => void; onDone: (f: Flas
             <Alert kind="warning">Nenhum programa ativo. Ative um programa no painel.</Alert>
           </div>
         )}
-        {byValue ? (
+        {byPoints ? (
+          <ProductPicker key={programId} products={selected!.products} cart={cart} onChange={setCart} />
+        ) : byValue ? (
           <>
             <label htmlFor="checkout-amount" className="mb-3 block text-sm font-medium text-stone-700">
               Valor da compra
@@ -897,7 +937,7 @@ function CheckoutStep({ onBack, onDone }: { onBack: () => void; onDone: (f: Flas
             </div>
           </>
         )}
-        <Button size="xl" variant="dark" className="mt-4 w-full" onClick={generate} loading={busy} disabled={byValue && (!amount || overMax)}>
+        <Button size="xl" variant="dark" className="mt-4 w-full" onClick={generate} loading={busy} disabled={byPoints ? !cartTotal.count || overLimit(cartTotal.amountCents) : byValue && (!amount || overMax)}>
           Gerar QR
         </Button>
       </div>
@@ -918,10 +958,13 @@ function RecentList({ items }: { items: Recent[] }) {
               <span className="font-medium">{r.customerName}</span>
               <span className="text-stone-500"> · {formatTime(r.createdAt)}{r.staffName ? ` · ${r.staffName.split(' ')[0]}` : ''}</span>
             </span>
-            {r.type === 'RESGATE' ? (
+            {r.discountCents != null ? (
+              <Badge color="green">{formatMoney(r.discountCents)} de desconto</Badge>
+            ) : r.type === 'RESGATE' ? (
               <Badge color="green">Resgate</Badge>
             ) : (
               <span className="text-right">
+                {r.type === 'MIGRACAO' && <span className="mr-2 text-stone-500">Cartão antigo</span>}
                 {r.amountCents != null && <span className="mr-2 text-stone-500 tabular-nums">{formatMoney(r.amountCents)}</span>}
                 <span className="font-semibold text-emerald-700 tabular-nums">+{r.quantity}</span>
               </span>
