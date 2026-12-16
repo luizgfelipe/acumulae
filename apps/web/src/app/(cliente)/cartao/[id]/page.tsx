@@ -4,22 +4,26 @@ import { Archive, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
-import { StampGrid } from '@/components/stamps';
+import { ProgressBar, StampGrid } from '@/components/stamps';
 import { Alert, Badge, Button, Card, FullPageSpinner, LinkButton, Modal, Switch, TenantAvatar, cx } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
-import { cardDisplay, leftoverLabel, rewardsLabel } from '@/lib/card-display';
+import { cardDisplay, leftoverLabel, pointsProgress, rewardsLabel } from '@/lib/card-display';
 import { WhatsAppIcon } from '@/components/whatsapp-icon';
 import { BrandColors, cardTheme } from '@/lib/card-theme';
 import { whatsappUrl } from '@/lib/contact';
 import type { StampStyle } from '@/lib/stamp-icons';
 import { LEDGER_LABELS, formatMoney, formatDate, formatDateTime, formatShortDate, plural } from '@/lib/format';
+import { PointItem, PointProduct, PointsInfo, itemsLabel, pointsRule, pointsStatus, pts } from '@/lib/points';
 import { tr } from '@/lib/region';
 
 interface Detail {
   membershipId: string;
   programName: string;
   programActive: boolean;
-  kind: 'SELO' | 'VALOR';
+  kind: 'SELO' | 'VALOR' | 'PONTOS';
+  points: PointsInfo | null;
+  /** Programa por pontos: o que dá pontos. */
+  products: PointProduct[];
   stampValueCents: number | null;
   leftoverCents: number;
   balance: number;
@@ -34,7 +38,7 @@ interface Detail {
   marketingConsent: boolean | null;
   archivedAt: string | null;
   rewards: Array<{ id: string; description: string; status: string; unlockedAt: string; redeemedAt: string | null; redeemedStore: string | null }>;
-  history: Array<{ id: string; type: string; quantity: number; amountCents: number | null; createdAt: string; storeName: string | null }>;
+  history: Array<{ id: string; type: string; quantity: number; amountCents: number | null; discountCents: number | null; items: PointItem[] | null; createdAt: string; storeName: string | null }>;
 }
 
 export default function Page() {
@@ -154,12 +158,13 @@ function MembershipPage() {
               <h1 className="truncate text-xl font-bold">{d.tenant.name}</h1>
               <p className="truncate text-sm font-semibold opacity-90">{d.programName}</p>
               <p className="text-sm opacity-85">
-                A cada {d.goal} {d.unitLabelPlural}: {d.rewardDescription}
+                {d.points ? `Cada ponto vale ${formatMoney(d.points.valueCents)} de desconto` : `A cada ${d.goal} ${d.unitLabelPlural}: ${d.rewardDescription}`}
               </p>
             </div>
           </div>
           <div className="mt-5 rounded-t-3xl bg-white p-5 text-stone-900">
-            <div className="mb-4 flex items-baseline justify-between">
+            {d.points && <PointsBalance p={d.points} balance={d.balance} color={th.accent} />}
+            <div className={cx('mb-4 flex items-baseline justify-between', d.points && 'hidden')}>
               <span className="text-4xl font-extrabold tabular-nums">
                 {shown}
                 <span className="text-xl text-stone-400">/{d.goal}</span>
@@ -172,16 +177,18 @@ function MembershipPage() {
                 <span className="text-sm text-stone-600">{missing === 0 ? 'Meta atingida!' : `Faltam ${plural(missing, d.unitLabel, d.unitLabelPlural)}`}</span>
               )}
             </div>
-            <StampGrid
-              filled={shown}
-              goal={d.goal}
-              color={th.accent}
-              checkColor={th.accentFg}
-              icon={d.tenant.stampIcon}
-              imageUrl={d.tenant.stampImageUrl}
-              size={d.goal > 15 ? 'sm' : 'md'}
-              complete={complete}
-            />
+            {!d.points && (
+              <StampGrid
+                filled={shown}
+                goal={d.goal}
+                color={th.accent}
+                checkColor={th.accentFg}
+                icon={d.tenant.stampIcon}
+                imageUrl={d.tenant.stampImageUrl}
+                size={d.goal > 15 ? 'sm' : 'md'}
+                complete={complete}
+              />
+            )}
             {d.kind === 'VALOR' && d.stampValueCents && <LeftoverMeter d={d} color={th.accent} />}
             {complete ? (
               <p className="mt-4 rounded-xl px-3 py-2 text-center text-sm font-medium" style={{ background: `${th.accent}1A`, color: th.accent }}>
@@ -215,8 +222,12 @@ function MembershipPage() {
         {d.tenant.active && !d.programActive && (
           <Alert kind="info">
             {tr(
-              'Este programa foi encerrado pelo estabelecimento. Recompensas já liberadas ainda podem ser usadas.',
-              'Este programa foi encerrado pelo estabelecimento. As recompensas já desbloqueadas ainda podem ser usadas.',
+            d.points
+              ? 'Este programa foi encerrado pelo estabelecimento. Seus pontos ainda podem ser usados.'
+              : 'Este programa foi encerrado pelo estabelecimento. Recompensas já liberadas ainda podem ser usadas.',
+            d.points
+              ? 'Este programa foi encerrado pelo estabelecimento. Os seus pontos ainda podem ser usados.'
+              : 'Este programa foi encerrado pelo estabelecimento. As recompensas já desbloqueadas ainda podem ser usadas.',
             )}
           </Alert>
         )}
@@ -287,13 +298,36 @@ function MembershipPage() {
                 Cada {formatMoney(d.stampValueCents)} em compras vale 1 {d.unitLabel}. O que sobrar de uma compra fica guardado para a próxima.
               </li>
             )}
-            <li>
-              Meta: {d.goal} {d.unitLabelPlural} = {d.rewardDescription}.
-            </li>
+            {d.points ? (
+              <>
+                <li>{pointsRule(d.points.valueCents, d.points.minPoints)}</li>
+                <li>Compra com desconto de pontos não dá pontos novos.</li>
+              </>
+            ) : (
+              <li>
+                Meta: {d.goal} {d.unitLabelPlural} = {d.rewardDescription}.
+              </li>
+            )}
             {d.rules.redeemWeekdaysText && <li>Resgate permitido: {d.rules.redeemWeekdaysText}.</li>}
             {d.firstVisitAt && <li>Primeira visita em {formatDate(d.firstVisitAt)}.</li>}
           </ul>
         </Card>
+
+        {d.programActive && d.products.length > 0 && (
+          <Card>
+            <h2 className="mb-2 font-semibold">O que dá pontos</h2>
+            <ul className="divide-y divide-stone-100 text-sm">
+              {d.products.map((p) => (
+                <li key={p.id} className="flex items-baseline justify-between gap-3 py-2">
+                  <span>
+                    {p.name} <span className="text-stone-500 tabular-nums">· {formatMoney(p.priceCents)}</span>
+                  </span>
+                  <span className="shrink-0 font-semibold tabular-nums">{pts(p.points)}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
 
         {redeemed.length > 0 && (
           <Card>
@@ -320,12 +354,14 @@ function MembershipPage() {
                     {LEDGER_LABELS[h.type] ?? h.type}
                     {h.amountCents != null && <span className="font-normal text-stone-500"> · {formatMoney(Math.abs(h.amountCents))}</span>}
                   </p>
+                  {!!h.items?.length && <p className="text-xs text-stone-600">{itemsLabel(h.items)}</p>}
+                  {h.discountCents != null && <p className="text-xs text-stone-600">{formatMoney(Math.abs(h.discountCents))} de desconto</p>}
                   <p className="text-xs text-stone-500">
                     {formatDateTime(h.createdAt)}
                     {h.storeName ? ` · ${h.storeName}` : ''}
                   </p>
                 </div>
-                <HistoryAmount type={h.type} quantity={h.quantity} />
+                <HistoryAmount type={h.discountCents != null ? 'PONTOS' : h.type} quantity={h.quantity} />
               </li>
             ))}
           </ul>
@@ -439,6 +475,36 @@ function LeftoverMeter({ d, color }: { d: Detail; color: string }) {
       </div>
       <p className="mt-1.5 text-xs text-stone-500">{leftoverLabel(d)}</p>
     </div>
+  );
+}
+
+/** Saldo do programa por pontos: quantos pontos, quanto valem e o progresso até poder começar a usar. */
+function PointsBalance({ p, balance, color }: { p: PointsInfo; balance: number; color: string }) {
+  const ready = balance > 0 && p.missing === 0;
+  return (
+    <>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-4xl font-extrabold tabular-nums">
+          {balance} <span className="text-xl font-semibold text-stone-500">{balance === 1 ? 'ponto' : 'pontos'}</span>
+        </span>
+        <span className="text-lg font-semibold tabular-nums">= {formatMoney(p.balanceCents)}</span>
+      </div>
+      {!!p.minPoints && !ready && (
+        <div className="mt-3">
+          <ProgressBar value={Math.round(pointsProgress(p, balance) * 100)} max={100} color={color} />
+        </div>
+      )}
+      {ready ? (
+        <p className="mt-4 rounded-xl px-3 py-2 text-center text-sm font-medium" style={{ background: `${color}1A`, color }}>
+          {tr(
+            'Use como desconto: mostre seu QR ou informe seu telefone no caixa.',
+            'Use como desconto: mostre o seu QR ou indique o seu telemóvel na caixa.',
+          )}
+        </p>
+      ) : (
+        <p className="mt-2 text-sm text-stone-600">{pointsStatus(p, balance)}</p>
+      )}
+    </>
   );
 }
 

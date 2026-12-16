@@ -5,10 +5,11 @@ import { ChevronRight, Gift, Layers, List, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { CardSort, cardDisplay, isAlmostThere, isCardActive, leftoverLabel, rewardsLabel, sortCards } from '@/lib/card-display';
+import { CardSort, cardDisplay, isAlmostThere, isCardActive, leftoverLabel, pointsProgress, rewardsLabel, sortCards } from '@/lib/card-display';
 import { cardTheme } from '@/lib/card-theme';
 import type { MembershipCard } from '@/lib/customer';
 import { plural } from '@/lib/format';
+import { pointsStatus, pts } from '@/lib/points';
 import { ProgressBar } from './stamps';
 import { Badge, Button, Modal, TenantAvatar, cx } from './ui';
 
@@ -198,7 +199,7 @@ function ArchivedRow({
           <span className="block truncate font-semibold">{c.tenant.name}</span>
           <span className="block truncate text-xs text-stone-500">
             {showProgram && `${c.programName} · `}
-            {shown}/{c.goal} {c.unitLabelPlural}
+            {c.points ? pts(c.balance) : `${shown}/${c.goal} ${c.unitLabelPlural}`}
             {c.rewardsAvailable > 0 && ` · ${plural(c.rewardsAvailable, 'recompensa', 'recompensas')}`}
           </span>
         </span>
@@ -430,7 +431,7 @@ function CardHeader({ card: c, showProgram, padBottom = 12 }: { card: Membership
       {c.rewardsAvailable > 0 && <Gift className="h-5 w-5 shrink-0" aria-label="Recompensa para usar" />}
       <span className="text-2xl font-extrabold tabular-nums">
         {shown}
-        <span className="text-base font-semibold opacity-80">/{c.goal}</span>
+        <span className="text-base font-semibold opacity-80">{c.points ? ' pts' : `/${c.goal}`}</span>
       </span>
     </div>
   );
@@ -443,9 +444,13 @@ function CardBody({ card: c }: { card: MembershipCard }) {
   const leftover = leftoverLabel(c);
   return (
     <div className="space-y-2 px-4 py-3">
-      <ProgressBar value={shown} max={c.goal} color={th.accent} />
+      {!c.points && <ProgressBar value={shown} max={c.goal} color={th.accent} />}
+      {/* Por pontos só há barra enquanto o mínimo do primeiro resgate vale. */}
+      {!!c.points?.minPoints && <ProgressBar value={Math.round(pointsProgress(c.points, c.balance) * 100)} max={100} color={th.accent} />}
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        {complete ? (
+        {c.points ? (
+          <span className="text-stone-600">{pointsStatus(c.points, c.balance)}</span>
+        ) : complete ? (
           <span className="font-semibold" style={{ color: th.accent }}>
             {tr('🎉 Cartão completo! Resgate no caixa', '🎉 Cartão completo! Resgate na caixa')}
           </span>

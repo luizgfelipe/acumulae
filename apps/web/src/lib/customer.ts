@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from './api';
+import type { PointsInfo } from './points';
 import { forgetPushDevice } from './push';
 import type { BrandColors } from './card-theme';
 import type { StampStyle } from './stamp-icons';
@@ -32,8 +33,9 @@ export interface MembershipCard {
   programId: string;
   programName: string;
   programActive: boolean;
-  /** SELO ou VALOR (R$ X em compras = 1 selo). */
-  kind: 'SELO' | 'VALOR';
+  /** SELO, VALOR (R$ X em compras = 1 selo) ou PONTOS (produtos dão pontos, que viram desconto). */
+  kind: 'SELO' | 'VALOR' | 'PONTOS';
+  points: PointsInfo | null;
   stampValueCents: number | null;
   /** Programa por valor: centavos guardados para o próximo selo. */
   leftoverCents: number;

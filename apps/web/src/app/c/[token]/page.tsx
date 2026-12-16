@@ -13,6 +13,7 @@ import { BrandColors, cardTheme } from '@/lib/card-theme';
 import type { StampStyle } from '@/lib/stamp-icons';
 import { useMe } from '@/lib/customer';
 import { formatMoney, plural } from '@/lib/format';
+import { PointsInfo, pointsStatus, pts } from '@/lib/points';
 import { tr } from '@/lib/region';
 
 interface TokenInfo {
@@ -28,8 +29,9 @@ interface TokenInfo {
     unitLabelPlural: string;
     goal: number;
     rewardDescription: string;
-    kind: 'SELO' | 'VALOR';
+    kind: 'SELO' | 'VALOR' | 'PONTOS';
     stampValueCents: number | null;
+    pointValueCents: number | null;
   } | null;
 }
 
@@ -42,7 +44,8 @@ interface ClaimResult {
   rewardsUnlocked: number;
   card: {
     membershipId: string;
-    kind: 'SELO' | 'VALOR';
+    kind: 'SELO' | 'VALOR' | 'PONTOS';
+    points: PointsInfo | null;
     stampValueCents: number | null;
     leftoverCents: number;
     balance: number;
@@ -118,13 +121,14 @@ export default function CheckoutClaimPage() {
               {result.amountCents != null && <>Compra de {formatMoney(result.amountCents)} </>}
               {tr(
                 <>
-                  no {result.tenantName}. Você tem <strong>{cardDisplay(c).shown}/{c.goal}</strong>.
+                  no {result.tenantName}. Você tem <strong>{c.points ? pts(c.balance) : `${cardDisplay(c).shown}/${c.goal}`}</strong>.
                 </>,
                 <>
-                  no {result.tenantName}. Tem <strong>{cardDisplay(c).shown}/{c.goal}</strong>.
+                  no {result.tenantName}. Tem <strong>{c.points ? pts(c.balance) : `${cardDisplay(c).shown}/${c.goal}`}</strong>.
                 </>,
               )}
             </p>
+            {c.points && <p className="mt-1 text-sm text-stone-500">{pointsStatus(c.points, c.balance)}</p>}
             {leftoverLabel(c) && <p className="mt-1 text-sm text-stone-500">{leftoverLabel(c)}</p>}
           </div>
           {result.rewardsUnlocked > 0 && (
@@ -149,7 +153,7 @@ export default function CheckoutClaimPage() {
             </Alert>
           )}
           {/* No tema escuro os selos ficam num cartão claro: a cor do estabelecimento foi escolhida para fundo branco. */}
-          <div className="dark:rounded-2xl dark:bg-white dark:p-4">
+          <div className={c.points ? 'hidden' : 'dark:rounded-2xl dark:bg-white dark:p-4'}>
             <div className="theme-light">
               <StampGrid
                 filled={cardDisplay(c).shown}
@@ -201,7 +205,7 @@ export default function CheckoutClaimPage() {
     <PublicShell>
       {header}
       <h1 className="text-2xl font-bold">
-        {info!.amountCents != null
+        {info!.amountCents != null && p?.kind !== 'PONTOS'
           ? tr(
               `Sua compra de ${formatMoney(info!.amountCents)} vale ${p?.unitLabelPlural ?? 'selos'}!`,
               `A sua compra de ${formatMoney(info!.amountCents)} vale ${p?.unitLabelPlural ?? 'carimbos'}!`,
@@ -216,7 +220,7 @@ export default function CheckoutClaimPage() {
           'Entre ou crie sua conta grátis para guardar no seu cartão fidelidade',
           'Entre ou crie a sua conta grátis para guardar no seu cartão de fidelização',
         )}
-        {p?.kind === 'VALOR' && p.stampValueCents ? ` (cada ${formatMoney(p.stampValueCents)} em compras vale 1 ${p.unitLabel}; a cada ${p.goal}, ganhe ${p.rewardDescription})` : p ? ` (a cada ${p.goal}, ganhe ${p.rewardDescription})` : ''}.{' '}
+        {p?.kind === 'PONTOS' && p.pointValueCents ? ` (cada ponto vale ${formatMoney(p.pointValueCents)} de desconto)` : p?.kind === 'VALOR' && p.stampValueCents ? ` (cada ${formatMoney(p.stampValueCents)} em compras vale 1 ${p.unitLabel}; a cada ${p.goal}, ganhe ${p.rewardDescription})` : p ? ` (a cada ${p.goal}, ganhe ${p.rewardDescription})` : ''}.{' '}
         {tr('O código vale por alguns minutos.', 'O código é válido durante alguns minutos.')}
       </p>
       <div className="mt-6 space-y-3">

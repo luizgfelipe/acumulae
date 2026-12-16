@@ -12,13 +12,14 @@ export function cardDisplay(c: { balance: number; goal: number; rewardsAvailable
 }
 
 import { formatMoney } from './format';
+import type { PointsInfo } from './points';
 import { IS_PT } from './region';
 
 /**
  * Programa por valor: a sobra guardada e quanto falta para o próximo selo.
  * null nos programas por selo.
  */
-export function leftoverLabel(c: { kind?: 'SELO' | 'VALOR'; stampValueCents?: number | null; leftoverCents?: number; unitLabel: string }) {
+export function leftoverLabel(c: { kind?: 'SELO' | 'VALOR' | 'PONTOS'; stampValueCents?: number | null; leftoverCents?: number; unitLabel: string }) {
   if (c.kind !== 'VALOR' || !c.stampValueCents) return null;
   const left = c.leftoverCents ?? 0;
   if (left <= 0) return `Cada ${formatMoney(c.stampValueCents)} em compras vale 1 ${c.unitLabel}`;
@@ -35,6 +36,8 @@ type Sortable = {
   balance: number;
   goal: number;
   rewardsAvailable: number;
+  /** Programa por pontos: a "meta" é o mínimo para começar a usar. null nos outros. */
+  points: PointsInfo | null;
   lastVisitAt: string | null;
   programActive: boolean;
   tenant: { active: boolean };
@@ -47,8 +50,15 @@ export function isCardActive(c: Sortable) {
 
 /** Faltam poucos selos: até 20% da meta (mínimo 1), sem estar completo. */
 export function isAlmostThere(c: Sortable) {
+  if (c.points) return !!c.points.minPoints && c.points.missing > 0 && c.points.missing <= Math.ceil(c.points.minPoints * 0.2);
   const missing = c.goal - c.balance;
   return !cardDisplay(c).complete && missing > 0 && missing <= Math.max(1, Math.ceil(c.goal * 0.2));
+}
+
+/** Quanto falta para começar a usar os pontos (0 a 1; 1 = já pode usar). */
+export function pointsProgress(p: PointsInfo, balance: number) {
+  if (balance > 0 && p.missing === 0) return 1;
+  return p.minPoints ? Math.min(1, balance / p.minPoints) : 0;
 }
 
 export type CardSort = 'reward' | 'recent';
@@ -63,7 +73,7 @@ const visitTime = (c: Sortable) => (c.lastVisitAt ? Date.parse(c.lastVisitAt) : 
 export function sortCards<T extends Sortable>(cards: T[], sort: CardSort): T[] {
   const byVisit = (a: T, b: T) => visitTime(b) - visitTime(a);
   if (sort === 'recent') return [...cards].sort(byVisit);
-  const progress = (c: T) => (c.goal > 0 ? cardDisplay(c).shown / c.goal : 0);
+  const progress = (c: T) => (c.points ? pointsProgress(c.points, c.balance) : c.goal > 0 ? cardDisplay(c).shown / c.goal : 0);
   return [...cards].sort(
     (a, b) => Number(b.rewardsAvailable > 0) - Number(a.rewardsAvailable > 0) || progress(b) - progress(a) || byVisit(a, b),
   );

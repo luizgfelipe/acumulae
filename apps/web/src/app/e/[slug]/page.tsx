@@ -9,6 +9,7 @@ import { api, errorMessage } from '@/lib/api';
 import { BrandColors, cardTheme } from '@/lib/card-theme';
 import type { StampStyle } from '@/lib/stamp-icons';
 import { useMe } from '@/lib/customer';
+import { pointsRule } from '@/lib/points';
 import { tr } from '@/lib/region';
 
 interface PublicTenant extends BrandColors, StampStyle {
@@ -16,7 +17,7 @@ interface PublicTenant extends BrandColors, StampStyle {
   slug: string;
   active: boolean;
   logoUrl: string | null;
-  programs: Array<{ id: string; name: string; goal: number; unitLabel: string; unitLabelPlural: string; rewardDescription: string; redeemWeekdaysText: string | null }>;
+  programs: Array<{ id: string; name: string; kind: 'SELO' | 'VALOR' | 'PONTOS'; pointValueCents: number | null; minRedeemPoints: number | null; goal: number; unitLabel: string; unitLabelPlural: string; rewardDescription: string; redeemWeekdaysText: string | null }>;
 }
 
 export default function Page() {
@@ -91,7 +92,19 @@ function StoreLanding() {
             )}
           </p>
         )}
-        {programs.length === 1 && (
+        {programs.length === 1 && programs[0].kind === 'PONTOS' && (
+          <div className="space-y-4 p-6 text-center">
+            <p className="text-lg">
+              {tr(
+                'Participe do programa de fidelidade: ganhe pontos nas compras e troque por desconto.',
+                'Participe no programa de fidelização: ganhe pontos nas compras e troque por desconto.',
+              )}
+            </p>
+            <p className="text-stone-600">{pointsRule(programs[0].pointValueCents!, programs[0].minRedeemPoints)}</p>
+            {programs[0].redeemWeekdaysText && <p className="text-sm text-stone-500">Resgate: {programs[0].redeemWeekdaysText}.</p>}
+          </div>
+        )}
+        {programs.length === 1 && programs[0].kind !== 'PONTOS' && (
           <div className="space-y-5 p-6">
             <p className="text-center text-lg">
               {tr(
@@ -118,7 +131,9 @@ function StoreLanding() {
               <div key={p.id} className="rounded-2xl border border-stone-200 px-4 py-3">
                 <p className="font-semibold">{p.name}</p>
                 <p className="text-sm text-stone-600">
-                  A cada {p.goal} {p.unitLabelPlural}, ganhe {p.rewardDescription}.
+                  {p.kind === 'PONTOS' && p.pointValueCents
+                    ? `Ganhe pontos nas compras. ${pointsRule(p.pointValueCents, p.minRedeemPoints)}`
+                    : `A cada ${p.goal} ${p.unitLabelPlural}, ganhe ${p.rewardDescription}.`}
                   {p.redeemWeekdaysText ? ` Resgate: ${p.redeemWeekdaysText}.` : ''}
                 </p>
               </div>

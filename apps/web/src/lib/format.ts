@@ -72,6 +72,8 @@ export const LEDGER_LABELS: Record<string, string> = tr(
     EXPIRACAO: 'Expiração',
     EXCEDENTE_DESCARTADO: 'Excedente descartado',
     ESTORNO_EXCEDENTE: 'Excedente devolvido',
+    MIGRACAO: 'Pontos do cartão antigo',
+    ESTORNO_MIGRACAO: 'Estorno de cartão antigo',
   },
   {
     CREDITO: 'Consumo',
@@ -83,6 +85,8 @@ export const LEDGER_LABELS: Record<string, string> = tr(
     EXPIRACAO: 'Expiração',
     EXCEDENTE_DESCARTADO: 'Excedente descartado',
     ESTORNO_EXCEDENTE: 'Excedente devolvido',
+    MIGRACAO: 'Pontos do cartão antigo',
+    ESTORNO_MIGRACAO: 'Anulação de cartão antigo',
   },
 );
 
