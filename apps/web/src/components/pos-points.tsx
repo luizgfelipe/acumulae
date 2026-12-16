@@ -55,7 +55,14 @@ export function ProductPicker({ products, cart, onChange }: { products: PointPro
   }
 
   if (!products.length) {
-    return <Alert kind="warning">Nenhum produto cadastrado neste programa. O gestor cadastra em Painel → Programas.</Alert>;
+    return (
+      <Alert kind="warning">
+        {tr(
+          'Nenhum produto cadastrado neste programa. O gestor cadastra em Painel → Programas.',
+          'Nenhum produto registado neste programa. O gestor regista-os em Painel → Programas.',
+        )}
+      </Alert>
+    );
   }
 
   return (

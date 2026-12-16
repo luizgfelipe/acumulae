@@ -325,7 +325,7 @@ function PointsFields({ p, setP, currentValue }: { p: ProgramFields; setP: (p: P
         )}
         {valueChanged && (
           <Alert kind="warning">
-            O novo valor vale na hora para os pontos que os clientes já têm: 100 pontos passam de {formatMoney(100 * currentValue)} para{' '}
+            {tr('O novo valor vale na hora', 'O novo valor aplica-se de imediato')} {tr('para os', 'aos')} pontos que os clientes já têm: 100 pontos passam de {formatMoney(100 * currentValue)} para{' '}
             {formatMoney(100 * p.pointValueCents!)}. Os descontos já dados não mudam.
           </Alert>
         )}
@@ -341,7 +341,10 @@ function PointsFields({ p, setP, currentValue }: { p: ProgramFields; setP: (p: P
           <span>
             <span className="block text-sm font-medium text-stone-800">{tr('Lançar pontos do cartão antigo no caixa', 'Registar pontos do cartão antigo na caixa')}</span>
             <span className="block text-xs text-stone-500">
-              Para quem está migrando de outro cartão fidelidade: o caixa dá os pontos sem compra, uma vez por cliente. Desligue quando a migração acabar.
+              {tr(
+                'Para quem está migrando de outro cartão fidelidade: o caixa dá os pontos sem compra, uma vez por cliente. Desligue quando a migração acabar.',
+                'Para quem está a mudar de outro cartão de fidelização: o operador dá os pontos sem compra, uma vez por cliente. Desligue quando a mudança acabar.',
+              )}
             </span>
           </span>
         </label>

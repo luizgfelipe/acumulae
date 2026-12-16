@@ -59,7 +59,9 @@ export function ProgramProducts({ programId, pointValueCents }: { programId: str
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
           <h2 className="font-semibold">Produtos que dão pontos</h2>
-          <p className="text-sm text-stone-600">O caixa escolhe os produtos da compra e o app soma os pontos.</p>
+          <p className="text-sm text-stone-600">
+            {tr('O caixa escolhe os produtos da compra e o app soma os pontos.', 'O operador escolhe os produtos da compra e a app soma os pontos.')}
+          </p>
         </div>
         <Button size="sm" className="shrink-0" onClick={() => open(EMPTY)}>
           + Produto
@@ -128,10 +130,10 @@ export function ProgramProducts({ programId, pointValueCents }: { programId: str
                   checked={draft.active}
                   onChange={(e) => setDraft({ ...draft, active: e.target.checked })}
                 />
-                Aparece no caixa e para o cliente
+                {tr('Aparece no caixa e para o cliente', 'Aparece na caixa e para o cliente')}
               </label>
             )}
-            {draft.id && <p className="text-xs text-stone-500">As mudanças valem para as próximas compras. Os pontos já ganhos não mudam.</p>}
+            {draft.id && <p className="text-xs text-stone-500">{tr('As mudanças valem para as próximas compras.', 'As alterações aplicam-se às próximas compras.')} Os pontos já ganhos não mudam.</p>}
             {formError && <Alert>{formError}</Alert>}
             <div className="flex flex-wrap justify-end gap-2">
               {draft.id && (

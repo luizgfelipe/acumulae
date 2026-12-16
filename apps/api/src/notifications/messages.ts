@@ -171,7 +171,7 @@ export function pointsReversedMessage(p: {
       ? tr(`Resgate desfeito no ${p.tenant}`, `Resgate anulado no ${p.tenant}`)
       : tr(`Lançamento estornado no ${p.tenant}`, `Registo anulado no ${p.tenant}`),
     body: back
-      ? `${pts(p.points)} ${p.points === 1 ? 'voltou' : 'voltaram'} para o seu saldo, agora com ${pts(p.balance)}.`
+      ? `${pts(p.points)} ${p.points === 1 ? 'voltou' : 'voltaram'} ${tr('para o', 'ao')} seu saldo, agora com ${pts(p.balance)}.`
       : tr(
           `O estabelecimento estornou ${pts(p.points)}. Saldo: ${pts(p.balance)}.`,
           `O estabelecimento anulou ${pts(p.points)}. Saldo: ${pts(p.balance)}.`,

@@ -253,7 +253,7 @@ export class LoyaltyService {
 
   /** Programa por pontos: confere os produtos escolhidos (só os ativos do programa) e copia preço e pontos. */
   async resolveItems(tx: Tx, programId: string, input: PointItemInput[] | null | undefined): Promise<PointItem[]> {
-    if (!input?.length) throw badRequest('ITEMS_REQUIRED', tr('Escolha os produtos da compra.', 'Escolha os produtos da compra.'));
+    if (!input?.length) throw badRequest('ITEMS_REQUIRED', 'Escolha os produtos da compra.');
     const products = await tx.programProduct.findMany({ where: { programId, active: true, id: { in: input.map((i) => i.productId) } } });
     return buildItems(products, input);
   }

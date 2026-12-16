@@ -88,7 +88,7 @@ export default function ProgramsPage() {
             <ul className="mt-3 space-y-0.5 text-xs text-stone-500">
               {p.kind === 'PONTOS' && p.migrationEnabled && (
                 <li>
-                  Pontos do cartão antigo liberados no caixa, até {p.migrationMaxPoints} por cliente
+                  {tr('Pontos do cartão antigo liberados no caixa', 'Pontos do cartão antigo disponíveis na caixa')}, até {p.migrationMaxPoints} por cliente
                 </li>
               )}
               {p.kind !== 'PONTOS' && <li>{p.carryOverExcess ? 'Guarda o excedente para o próximo cartão' : 'Não guarda o excedente (cartão recomeça do zero)'}</li>}
