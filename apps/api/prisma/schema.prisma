@@ -431,12 +431,17 @@ enum LedgerType {
   EXCEDENTE_DESCARTADO
   /// Devolve o excedente descartado quando o crédito que o gerou é estornado.
   ESTORNO_EXCEDENTE
+  /// Programa por pontos: pontos do cartão fidelidade antigo, lançados no caixa sem compra. Não conta como visita.
+  MIGRACAO
+  ESTORNO_MIGRACAO
 }
 
 /// SELO: o atendente informa quantos selos. VALOR: informa o valor da compra e o app converte (R$ X = 1 selo).
 enum ProgramKind {
   SELO
   VALOR
+  /// Produtos cadastrados dão pontos; cada ponto vale um valor fixo de desconto na compra.
+  PONTOS
 }
 
 enum LedgerSource {
@@ -463,6 +468,14 @@ model LoyaltyProgram {
   stampValueCents        Int?         @map("stamp_value_cents")
   /// VALOR: maior compra aceita num lançamento, em centavos (evita erro de digitação). Faz o papel do maxPerEntry.
   maxAmountPerEntryCents Int?         @map("max_amount_per_entry_cents")
+  /// PONTOS: quanto vale 1 ponto no abatimento, em centavos. Travado depois que o programa tem clientes.
+  pointValueCents        Int?         @map("point_value_cents")
+  /// PONTOS: saldo mínimo para o primeiro resgate. null = sem mínimo (a partir de 1 ponto).
+  minRedeemPoints        Int?         @map("min_redeem_points")
+  /// PONTOS: o caixa pode lançar os pontos do cartão antigo (uma vez por cliente).
+  migrationEnabled       Boolean      @default(false) @map("migration_enabled")
+  /// PONTOS: máximo de pontos num lançamento de migração. Obrigatório com a migração ligada.
+  migrationMaxPoints     Int?         @map("migration_max_points")
   /// true: o que passa da meta vai para o próximo cartão (RN-37). false: o excedente é descartado.
   carryOverExcess        Boolean      @default(true) @map("carry_over_excess")
   unitLabel              String       @default("selo") @map("unit_label")
@@ -483,9 +496,29 @@ model LoyaltyProgram {
   memberships    Membership[]
   rewards        Reward[]
   checkoutTokens CheckoutToken[]
+  products       ProgramProduct[]
 
   @@index([tenantId, active])
   @@map("loyalty_programs")
+}
+
+/// Produto que dá pontos num programa por pontos. Os lançamentos guardam uma cópia (`items`):
+/// mudar ou excluir o produto vale só para as próximas compras.
+model ProgramProduct {
+  id         String   @id @default(uuid()) @db.Uuid
+  programId  String   @map("program_id") @db.Uuid
+  name       String
+  priceCents Int      @map("price_cents")
+  points     Int
+  /// false = não aparece no caixa nem para o cliente.
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  program LoyaltyProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+
+  @@index([programId, active])
+  @@map("program_products")
 }
 
 /// O "cartão" do cliente num programa do estabelecimento (um por programa).
@@ -510,6 +543,8 @@ model Membership {
   cachedRewardsAvailable Int       @default(0) @map("cached_rewards_available")
   /// Programa por valor: centavos que ainda não fecharam um selo e ficam para a próxima compra.
   cachedLeftoverCents    Int       @default(0) @map("cached_leftover_cents")
+  /// Programa por pontos: primeiro resgate não estornado. Preenchido, o mínimo do programa não vale mais.
+  firstRedeemedAt        DateTime? @map("first_redeemed_at") @db.Timestamptz(3)
   createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -537,8 +572,12 @@ model LedgerEntry {
   type               LedgerType
   quantity           Int
   rewardsDelta       Int          @default(0) @map("rewards_delta")
-  /// Programa por valor: valor da compra em centavos (negativo no estorno). null nos programas por selo.
+  /// Programas por valor e por pontos: valor da compra em centavos (negativo no estorno). null nos programas por selo.
   amountCents        Int?         @map("amount_cents")
+  /// Programa por pontos: quanto o resgate abateu da compra, em centavos (negativo no estorno).
+  discountCents      Int?         @map("discount_cents")
+  /// Programa por pontos: cópia dos produtos da compra ([{ productId, name, priceCents, points, quantity }]).
+  items              Json?
   /// Programa por valor: variação da sobra (centavos que ainda não viraram selo).
   leftoverDeltaCents Int          @default(0) @map("leftover_delta_cents")
   source             LedgerSource
@@ -605,8 +644,10 @@ model CheckoutToken {
   tokenHash        String    @unique @map("token_hash")
   /// Selos (programa por selo). 0 no programa por valor: os selos saem do valor na hora do uso, somado à sobra do cliente.
   quantity         Int
-  /// Programa por valor: valor da compra em centavos.
+  /// Programas por valor e por pontos: valor da compra em centavos.
   amountCents      Int?      @map("amount_cents")
+  /// Programa por pontos: cópia dos produtos no momento em que o QR foi gerado (`quantity` são os pontos deles).
+  items            Json?
   expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
   usedAt           DateTime? @map("used_at") @db.Timestamptz(3)
   usedByCustomerId String?   @map("used_by_customer_id") @db.Uuid

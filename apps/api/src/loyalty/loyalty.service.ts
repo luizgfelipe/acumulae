@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { LedgerSource, LoyaltyProgram, Membership, Prisma, ProgramKind } from '@prisma/client';
+import { LedgerEntry, LedgerSource, LedgerType, LoyaltyProgram, Membership, Prisma, ProgramKind } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { AppError, badRequest, conflict, notFound } from '../common/errors';
 import { tr } from '../common/region';
@@ -7,13 +7,18 @@ import { describeWeekdays, isoWeekdayLocal } from '../common/time';
 import {
   creditMessage,
   creditReversedMessage,
+  migrationMessage,
   notify,
+  pointsCreditMessage,
+  pointsRedeemedMessage,
+  pointsReversedMessage,
   redeemReversedMessage,
   redeemedMessage,
   rewardUnlockedMessage,
   tenantName,
 } from '../notifications/messages';
 import { PrismaService, Tx } from '../prisma/prisma.service';
+import { PointItem, PointItemInput, PointsSummary, VISIT_WHERE, assertPurchase, buildItems, itemTotals, pointsDiscount, pointsSummary } from './points';
 import { MAX_AMOUNT_PER_ENTRY_CENTS, convertAmount, formatMoney, reverseAmount } from './value';
 
 const unitsOf = (p: LoyaltyProgram) => ({ one: p.unitLabel, many: pluralize(p.unitLabel, p.unitLabelPlural) });
@@ -28,9 +33,40 @@ export interface CreditInput {
   quantity?: number | null;
   /** Programa por valor: valor da compra em centavos. Ignorado no programa por selo. */
   amountCents?: number | null;
+  /** Programa por pontos: produtos escolhidos no caixa. */
+  items?: PointItemInput[] | null;
+  /** Programa por pontos: produtos já conferidos (QR temporário), com os pontos de quando o QR foi gerado. */
+  resolvedItems?: PointItem[] | null;
   source: LedgerSource;
   staffUserId: string | null;
   checkoutTokenId?: string | null;
+  idempotencyKey: string;
+}
+
+/** Abatimento de uma compra com os pontos do cliente. */
+export interface RedeemPointsInput {
+  tenantId: string;
+  storeId: string;
+  customerId: string;
+  staffUserId: string;
+  programId: string;
+  /** Total da compra, com todos os itens (inclusive os que não dão pontos). */
+  purchaseCents: number;
+  /** Pontos que o caixa mostrou na tela. Se o saldo mudou desde então, o resgate é recusado. */
+  expectedPoints?: number | null;
+  source: 'QR_PESSOAL' | 'TELEFONE';
+  idempotencyKey: string;
+}
+
+/** Pontos do cartão fidelidade antigo, lançados sem compra. */
+export interface MigratePointsInput {
+  tenantId: string;
+  storeId: string;
+  customerId: string;
+  staffUserId: string;
+  programId: string;
+  points: number;
+  source: 'QR_PESSOAL' | 'TELEFONE';
   idempotencyKey: string;
 }
 
@@ -67,6 +103,8 @@ export interface CardSummary {
   unitLabel: string;
   unitLabelPlural: string;
   rewardDescription: string;
+  /** PONTOS: valor do ponto e do saldo e o mínimo que falta. null nos outros programas. */
+  points: PointsSummary | null;
 }
 
 export function pluralize(label: string, plural?: string | null) {
@@ -80,7 +118,7 @@ export function pluralize(label: string, plural?: string | null) {
 }
 
 export function summarize(
-  m: (Pick<Membership, 'id' | 'cachedBalance' | 'cachedRewardsAvailable'> & { cachedLeftoverCents?: number }) | null,
+  m: (Pick<Membership, 'id' | 'cachedBalance' | 'cachedRewardsAvailable'> & { cachedLeftoverCents?: number; firstRedeemedAt?: Date | null }) | null,
   p: LoyaltyProgram,
 ): CardSummary {
   return {
@@ -98,6 +136,7 @@ export function summarize(
     unitLabel: p.unitLabel,
     unitLabelPlural: pluralize(p.unitLabel, p.unitLabelPlural),
     rewardDescription: p.rewardDescription,
+    points: pointsSummary(p, m?.cachedBalance ?? 0, m?.firstRedeemedAt),
   };
 }
 
@@ -125,6 +164,9 @@ export function assertAmount(p: LoyaltyProgram, amountCents: number | null | und
     );
   }
 }
+
+/** Tipos de movimentação que o gestor pode estornar. */
+export const isReversible = (type: LedgerType) => type === 'CREDITO' || type === 'RESGATE' || type === 'MIGRACAO';
 
 /** Situação do resgate hoje (RN-64). */
 export function redeemRestriction(p: LoyaltyProgram, now = new Date()): string | null {
@@ -207,6 +249,13 @@ export class LoyaltyService {
     return m;
   }
 
+  /** Programa por pontos: confere os produtos escolhidos (só os ativos do programa) e copia preço e pontos. */
+  async resolveItems(tx: Tx, programId: string, input: PointItemInput[] | null | undefined): Promise<PointItem[]> {
+    if (!input?.length) throw badRequest('ITEMS_REQUIRED', tr('Escolha os produtos da compra.', 'Escolha os produtos da compra.'));
+    const products = await tx.programProduct.findMany({ where: { programId, active: true, id: { in: input.map((i) => i.productId) } } });
+    return buildItems(products, input);
+  }
+
   private async lock(tx: Tx, membershipId: string): Promise<Membership> {
     await tx.$queryRaw`SELECT id FROM memberships WHERE id = ${membershipId}::uuid FOR UPDATE`;
     return tx.membership.findUniqueOrThrow({ where: { id: membershipId } });
@@ -259,18 +308,27 @@ export class LoyaltyService {
 
     const program = await this.programForCredit(tx, input.tenantId, input.programId);
     const byValue = program.kind === 'VALOR';
-    if (byValue) assertAmount(program, input.amountCents);
-    else assertQuantity(program, input.quantity);
+    const byPoints = program.kind === 'PONTOS';
+    let items: PointItem[] | null = null;
+    /** Valor da compra nos programas por valor e por pontos. */
+    let amountCents: number | null = null;
+    let stamps = input.quantity ?? 0;
+    if (byPoints) {
+      items = input.resolvedItems ?? (await this.resolveItems(tx, program.id, input.items));
+      ({ points: stamps, amountCents } = itemTotals(items));
+    } else if (byValue) {
+      assertAmount(program, input.amountCents);
+      amountCents = input.amountCents;
+    } else assertQuantity(program, input.quantity);
 
     const ensured = await this.ensureMembership(tx, input.tenantId, input.customerId, program.id, input.storeId);
     const m = await this.lock(tx, ensured.id);
     const now = new Date();
 
     // Por valor: a compra soma à sobra do cliente; o que fecha selo vira selo, o resto continua guardado.
-    let stamps = input.quantity ?? 0;
     let leftover = m.cachedLeftoverCents;
     if (byValue) {
-      const c = convertAmount(input.amountCents!, m.cachedLeftoverCents, program.stampValueCents!);
+      const c = convertAmount(amountCents!, m.cachedLeftoverCents, program.stampValueCents!);
       stamps = c.stamps;
       leftover = c.leftover;
     }
@@ -286,7 +344,8 @@ export class LoyaltyService {
         ...base,
         type: 'CREDITO',
         quantity: stamps,
-        amountCents: byValue ? input.amountCents : null,
+        amountCents,
+        items: items ? (items as unknown as Prisma.InputJsonValue) : undefined,
         leftoverDeltaCents: leftover - m.cachedLeftoverCents,
         source: input.source,
         checkoutTokenId: input.checkoutTokenId ?? null,
@@ -297,7 +356,8 @@ export class LoyaltyService {
     let balance = m.cachedBalance + stamps;
     let available = m.cachedRewardsAvailable;
     let unlocked = 0;
-    while (balance >= program.goal) {
+    // Por pontos não há meta: o saldo só diminui no resgate.
+    while (!byPoints && balance >= program.goal) {
       unlocked++;
       const rewardId = randomUUID();
       const rl = await tx.ledgerEntry.create({
@@ -363,24 +423,26 @@ export class LoyaltyService {
     await notify(
       tx,
       m,
-      unlocked > 0
-        ? rewardUnlockedMessage({ tenant, count: unlocked, reward: program.rewardDescription })
-        : creditMessage({
-            tenant,
-            quantity: stamps,
-            balance,
-            goal: program.goal,
-            units: unitsOf(program),
-            reward: program.rewardDescription,
-            rewardsAvailable: available,
-            value: byValue ? { amountCents: input.amountCents!, leftoverCents: leftover, stampValueCents: program.stampValueCents! } : undefined,
-          }),
+      byPoints
+        ? pointsCreditMessage({ tenant, points: stamps, amountCents: amountCents!, balance, summary: pointsSummary(program, balance, m.firstRedeemedAt)! })
+        : unlocked > 0
+          ? rewardUnlockedMessage({ tenant, count: unlocked, reward: program.rewardDescription })
+          : creditMessage({
+              tenant,
+              quantity: stamps,
+              balance,
+              goal: program.goal,
+              units: unitsOf(program),
+              reward: program.rewardDescription,
+              rewardsAvailable: available,
+              value: byValue ? { amountCents: input.amountCents!, leftoverCents: leftover, stampValueCents: program.stampValueCents! } : undefined,
+            }),
     );
     return {
       replay: false,
       entry,
       stamps,
-      amountCents: byValue ? input.amountCents! : null,
+      amountCents,
       rewardsUnlocked: unlocked,
       discarded,
       card: summarize(updated, program),
@@ -493,10 +555,177 @@ export class LoyaltyService {
     return { replay: false, entries, rewards, card: summarize(updated, program) };
   }
 
+  // ───────────────────────── Programa por pontos ─────────────────────────
+
+  private async pointsProgram(tx: Tx, tenantId: string, programId: string) {
+    const p = await this.programOf(tx, tenantId, programId);
+    if (p.kind !== 'PONTOS' || !p.pointValueCents) throw badRequest('NOT_POINTS_PROGRAM', 'Este programa não é por pontos.');
+    return { ...p, pointValueCents: p.pointValueCents };
+  }
+
+  private replayOf(tx: Tx, tenantId: string, idempotencyKey: string) {
+    return tx.ledgerEntry.findUnique({
+      where: { tenantId_idempotencyKey: { tenantId, idempotencyKey } },
+      include: { membership: { include: { program: true } } },
+    });
+  }
+
+  /**
+   * Abate a compra com os pontos do cliente: usa o que couber, tenha ele pontos para a compra toda ou não.
+   * A compra com abatimento não gera pontos. Vale também com o programa desativado, para usar o saldo.
+   */
+  async redeemPoints(input: RedeemPointsInput) {
+    const run = (tx: Tx) => this.redeemPointsInTx(tx, input);
+    return this.withIdempotency(input.tenantId, input.idempotencyKey, run, () => this.prisma.$transaction(run));
+  }
+
+  private async redeemPointsInTx(tx: Tx, input: RedeemPointsInput) {
+    const existing = await this.replayOf(tx, input.tenantId, input.idempotencyKey);
+    if (existing) return { replay: true, entry: existing as LedgerEntry, card: summarize(existing.membership, existing.membership.program) };
+
+    const program = await this.pointsProgram(tx, input.tenantId, input.programId);
+    assertPurchase(input.purchaseCents);
+    const restriction = redeemRestriction(program);
+    if (restriction) throw new AppError(409, 'REDEEM_NOT_ALLOWED_TODAY', restriction);
+
+    const noPoints = () => new AppError(409, 'NO_POINTS', 'O cliente não tem pontos para usar.');
+    const card = await tx.membership.findUnique({ where: { programId_customerId: { programId: program.id, customerId: input.customerId } } });
+    if (!card) throw noPoints();
+    const m = await this.lock(tx, card.id);
+    if (m.cachedBalance < 1) throw noPoints();
+    const { minPoints, missing } = pointsSummary(program, m.cachedBalance, m.firstRedeemedAt)!;
+    if (missing > 0) {
+      throw new AppError(409, 'BELOW_MIN_POINTS', `O primeiro resgate é a partir de ${minPoints} pontos. O cliente tem ${m.cachedBalance}.`);
+    }
+
+    const d = pointsDiscount(m.cachedBalance, input.purchaseCents, program.pointValueCents);
+    if (d.points < 1) {
+      throw badRequest('PURCHASE_TOO_SMALL', `A compra precisa ser de pelo menos ${formatMoney(program.pointValueCents)}, o valor de 1 ponto.`);
+    }
+    if (input.expectedPoints != null && input.expectedPoints !== d.points) {
+      throw conflict('POINTS_CHANGED', tr('O saldo do cliente mudou. Busque o cliente novamente.', 'O saldo do cliente mudou. Procure o cliente novamente.'));
+    }
+
+    const now = new Date();
+    const entry = await tx.ledgerEntry.create({
+      data: {
+        tenantId: input.tenantId,
+        storeId: input.storeId,
+        membershipId: m.id,
+        type: 'RESGATE',
+        quantity: -d.points,
+        amountCents: input.purchaseCents,
+        discountCents: d.discountCents,
+        source: input.source,
+        staffUserId: input.staffUserId,
+        idempotencyKey: input.idempotencyKey,
+      },
+    });
+    const updated = await tx.membership.update({
+      where: { id: m.id },
+      data: {
+        cachedBalance: m.cachedBalance - d.points,
+        firstRedeemedAt: m.firstRedeemedAt ?? now,
+        firstVisitAt: m.firstVisitAt ?? now,
+        lastVisitAt: now,
+        archivedAt: null,
+      },
+    });
+    await notify(tx, m, pointsRedeemedMessage({ tenant: await tenantName(tx, input.tenantId), ...d, balance: updated.cachedBalance }));
+    return { replay: false, entry, card: summarize(updated, program) };
+  }
+
+  /**
+   * Lança os pontos do cartão fidelidade antigo, sem compra: só com a migração ligada no programa, até o
+   * máximo definido pelo gestor e uma vez por cliente (estornada, pode ser refeita). Não conta como visita.
+   */
+  async migratePoints(input: MigratePointsInput) {
+    const run = (tx: Tx) => this.migratePointsInTx(tx, input);
+    return this.withIdempotency(input.tenantId, input.idempotencyKey, run, () => this.prisma.$transaction(run));
+  }
+
+  private async migratePointsInTx(tx: Tx, input: MigratePointsInput) {
+    const existing = await this.replayOf(tx, input.tenantId, input.idempotencyKey);
+    if (existing) return { replay: true, entry: existing as LedgerEntry, card: summarize(existing.membership, existing.membership.program) };
+
+    const program = await this.pointsProgram(tx, input.tenantId, input.programId);
+    if (!program.active) throw new AppError(409, 'PROGRAM_INACTIVE', `O programa "${program.name}" está desativado.`);
+    if (!program.migrationEnabled || !program.migrationMaxPoints) {
+      throw new AppError(409, 'MIGRATION_DISABLED', tr('O lançamento de pontos do cartão antigo está desligado.', 'O registo de pontos do cartão antigo está desligado.'));
+    }
+    if (input.points > program.migrationMaxPoints) {
+      throw badRequest('POINTS_ABOVE_LIMIT', `O máximo do cartão antigo é ${program.migrationMaxPoints} pontos.`);
+    }
+    const ensured = await this.ensureMembership(tx, input.tenantId, input.customerId, program.id, input.storeId);
+    const m = await this.lock(tx, ensured.id);
+    if (await this.migrated(tx, m.id)) {
+      throw conflict('ALREADY_MIGRATED', tr('Os pontos do cartão antigo deste cliente já foram lançados.', 'Os pontos do cartão antigo deste cliente já foram registados.'));
+    }
+    const entry = await tx.ledgerEntry.create({
+      data: {
+        tenantId: input.tenantId,
+        storeId: input.storeId,
+        membershipId: m.id,
+        type: 'MIGRACAO',
+        quantity: input.points,
+        source: input.source,
+        staffUserId: input.staffUserId,
+        idempotencyKey: input.idempotencyKey,
+      },
+    });
+    const updated = await tx.membership.update({ where: { id: m.id }, data: { cachedBalance: m.cachedBalance + input.points, archivedAt: null } });
+    const card = summarize(updated, program);
+    await notify(tx, m, migrationMessage({ tenant: await tenantName(tx, input.tenantId), points: input.points, balance: card.balance, summary: card.points! }));
+    return { replay: false, entry, card };
+  }
+
+  /** O cliente já recebeu os pontos do cartão antigo (e o lançamento não foi estornado). */
+  async migrated(tx: Tx, membershipId: string) {
+    return (await tx.ledgerEntry.count({ where: { membershipId, type: 'MIGRACAO', reversedBy: { is: null } } })) > 0;
+  }
+
+  /** Estorno no programa por pontos: devolve ou tira exatamente os pontos do lançamento. */
+  private async reversePoints(tx: Tx, entry: LedgerEntry, m: Membership, base: { tenantId: string; storeId: string | null; membershipId: string; source: 'PAINEL'; staffUserId: string; reason: string }) {
+    const balance = m.cachedBalance - entry.quantity;
+    if (balance < 0) {
+      throw conflict(
+        'POINTS_ALREADY_USED',
+        tr(
+          'Os pontos deste lançamento já foram usados. Estorne o resgate antes.',
+          'Os pontos deste registo já foram usados. Anule o resgate antes.',
+        ),
+      );
+    }
+    const type = entry.type === 'CREDITO' ? 'ESTORNO_CREDITO' : entry.type === 'RESGATE' ? 'ESTORNO_RESGATE' : 'ESTORNO_MIGRACAO';
+    const rev = await tx.ledgerEntry.create({
+      data: {
+        ...base,
+        type,
+        quantity: -entry.quantity,
+        amountCents: entry.amountCents != null ? -entry.amountCents : null,
+        discountCents: entry.discountCents != null ? -entry.discountCents : null,
+        reversesEntryId: entry.id,
+        idempotencyKey: `reverse:${entry.id}`,
+      },
+    });
+    // Sem nenhum resgate valendo, o mínimo do primeiro resgate volta a valer.
+    let firstRedeemedAt = m.firstRedeemedAt;
+    if (entry.type === 'RESGATE') {
+      const first = await tx.ledgerEntry.findFirst({
+        where: { membershipId: m.id, type: 'RESGATE', reversedBy: { is: null } },
+        orderBy: { createdAt: 'asc' },
+      });
+      firstRedeemedAt = first?.createdAt ?? null;
+    }
+    await tx.membership.update({ where: { id: m.id }, data: { cachedBalance: balance, firstRedeemedAt } });
+    await notify(tx, m, pointsReversedMessage({ tenant: await tenantName(tx, base.tenantId), type, points: Math.abs(entry.quantity), balance }));
+    return { reversal: rev, cancelledRewards: 0 };
+  }
+
   // ───────────────────────── Estorno (RN-70, RN-71) ─────────────────────────
 
   /**
-   * Estorna um CREDITO ou um RESGATE criando a movimentação contrária.
+   * Estorna um CREDITO, um RESGATE ou uma MIGRACAO criando a movimentação contrária.
    * Se o crédito liberou recompensas: as ainda disponíveis são canceladas (RECOMPENSA_CANCELADA);
    * se alguma já foi resgatada, o estorno é bloqueado até o resgate ser estornado.
    * Excedente descartado por esse crédito é devolvido (ESTORNO_EXCEDENTE).
@@ -508,7 +737,7 @@ export class LoyaltyService {
         include: { reversedBy: true },
       });
       if (!entry) throw notFound('Movimentação não encontrada.');
-      if (entry.type !== 'CREDITO' && entry.type !== 'RESGATE') {
+      if (!isReversible(entry.type)) {
         throw badRequest(
           'NOT_REVERSIBLE',
           tr('Só é possível estornar lançamentos de consumo e resgates.', 'Só é possível anular registos de consumo e resgates.'),
@@ -527,6 +756,9 @@ export class LoyaltyService {
         reason: params.reason,
       };
 
+      const program = await tx.loyaltyProgram.findUniqueOrThrow({ where: { id: m.programId } });
+      if (program.kind === 'PONTOS') return this.reversePoints(tx, entry, m, base);
+
       if (entry.type === 'RESGATE') {
         const reward = entry.rewardId ? await tx.reward.findUnique({ where: { id: entry.rewardId } }) : null;
         if (!reward || reward.status !== 'RESGATADA') throw conflict('NOT_REVERSIBLE', 'A recompensa não está resgatada.');
@@ -543,7 +775,6 @@ export class LoyaltyService {
       }
 
       // CREDITO
-      const program = await tx.loyaltyProgram.findUniqueOrThrow({ where: { id: m.programId } });
       const discards = await tx.ledgerEntry.findMany({
         where: { parentEntryId: entry.id, type: 'EXCEDENTE_DESCARTADO', reversedBy: { is: null } },
       });
@@ -703,12 +934,12 @@ export class LoyaltyService {
     return { checked: memberships.length, mismatches, fixed: !!opts.fix && mismatches.length > 0 };
   }
 
-  /** Visitas = lançamentos de consumo não estornados. */
+  /** Visitas = lançamentos de consumo (e compras pagas com pontos) não estornados. */
   async visitCounts(tenantId: string, membershipIds: string[]) {
     if (!membershipIds.length) return new Map<string, number>();
     const rows = await this.prisma.ledgerEntry.groupBy({
       by: ['membershipId'],
-      where: { tenantId, membershipId: { in: membershipIds }, type: 'CREDITO', reversedBy: { is: null } },
+      where: { tenantId, membershipId: { in: membershipIds }, ...VISIT_WHERE, reversedBy: { is: null } },
       _count: { _all: true },
     });
     return new Map(rows.map((r) => [r.membershipId, r._count._all]));

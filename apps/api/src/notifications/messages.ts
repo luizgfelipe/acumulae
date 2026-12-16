@@ -1,5 +1,6 @@
 import { NotificationKind } from '@prisma/client';
 import { tr } from '../common/region';
+import type { PointsSummary } from '../loyalty/points';
 import { formatMoney } from '../loyalty/value';
 import type { Tx } from '../prisma/prisma.service';
 
@@ -122,6 +123,59 @@ export function redeemReversedMessage(p: { tenant: string; reward: string }): No
     kind: 'ESTORNO',
     title: tr(`Resgate desfeito no ${p.tenant}`, `Resgate anulado no ${p.tenant}`),
     body: tr(`A recompensa "${p.reward}" voltou para o seu cartão.`, `A recompensa "${p.reward}" voltou ao seu cartão.`),
+  };
+}
+
+// ───────────── Programa por pontos ─────────────
+
+const pts = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
+
+/** "Você tem 40 pontos (R$ 4,00). Faltam 8 pontos para começar a usar." */
+function pointsStatus(balance: number, s: PointsSummary) {
+  const has = tr(`Você tem ${pts(balance)} (${formatMoney(s.balanceCents)}).`, `Tem ${pts(balance)} (${formatMoney(s.balanceCents)}).`);
+  if (s.missing > 0) return `${has} ${s.missing === 1 ? 'Falta' : 'Faltam'} ${pts(s.missing)} para começar a usar.`;
+  return tr(`${has} Já pode usar como desconto na próxima compra.`, `${has} Já os pode usar como desconto na próxima compra.`);
+}
+
+export function pointsCreditMessage(p: { tenant: string; points: number; amountCents: number; balance: number; summary: PointsSummary }): NotificationText {
+  return { kind: 'CREDITO', title: `+${pts(p.points)} no ${p.tenant}`, body: `Compra de ${formatMoney(p.amountCents)}. ${pointsStatus(p.balance, p.summary)}` };
+}
+
+/** Pontos do cartão fidelidade antigo. */
+export function migrationMessage(p: { tenant: string; points: number; balance: number; summary: PointsSummary }): NotificationText {
+  return {
+    kind: 'CREDITO',
+    title: `+${pts(p.points)} no ${p.tenant}`,
+    body: `${tr('Os pontos do seu cartão antigo chegaram.', 'Os pontos do seu cartão antigo já chegaram.')} ${pointsStatus(p.balance, p.summary)}`,
+  };
+}
+
+export function pointsRedeemedMessage(p: { tenant: string; points: number; discountCents: number; balance: number }): NotificationText {
+  return {
+    kind: 'RESGATE',
+    title: `${formatMoney(p.discountCents)} de desconto no ${p.tenant}`,
+    body: tr(`Você usou ${pts(p.points)} na compra. Saldo: ${pts(p.balance)}.`, `Usou ${pts(p.points)} na compra. Saldo: ${pts(p.balance)}.`),
+  };
+}
+
+export function pointsReversedMessage(p: {
+  tenant: string;
+  type: 'ESTORNO_CREDITO' | 'ESTORNO_RESGATE' | 'ESTORNO_MIGRACAO';
+  points: number;
+  balance: number;
+}): NotificationText {
+  const back = p.type === 'ESTORNO_RESGATE';
+  return {
+    kind: 'ESTORNO',
+    title: back
+      ? tr(`Resgate desfeito no ${p.tenant}`, `Resgate anulado no ${p.tenant}`)
+      : tr(`Lançamento estornado no ${p.tenant}`, `Registo anulado no ${p.tenant}`),
+    body: back
+      ? `${pts(p.points)} ${p.points === 1 ? 'voltou' : 'voltaram'} para o seu saldo, agora com ${pts(p.balance)}.`
+      : tr(
+          `O estabelecimento estornou ${pts(p.points)}. Saldo: ${pts(p.balance)}.`,
+          `O estabelecimento anulou ${pts(p.points)}. Saldo: ${pts(p.balance)}.`,
+        ),
   };
 }
 
