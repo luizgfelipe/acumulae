@@ -11,6 +11,7 @@ import { normalizePhone } from '../common/phone';
 import { hashPassword, passwordProblem, verifyPassword } from '../common/password';
 import { describeWeekdays } from '../common/time';
 import { LoyaltyService, pluralize, redeemRestriction, summarize } from '../loyalty/loyalty.service';
+import { ACTIVE_PRODUCTS } from '../loyalty/points';
 import { PersonalQrService } from '../loyalty/personal-qr.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TERMS_VERSION } from '../common/terms';
@@ -62,6 +63,8 @@ const CUSTOMER_VISIBLE: LedgerType[] = [
   'RESGATE',
   'ESTORNO_RESGATE',
   'EXPIRACAO',
+  'MIGRACAO',
+  'ESTORNO_MIGRACAO',
 ];
 
 @Injectable()
@@ -193,15 +196,16 @@ export class MeService {
 
   async membershipDetail(me: CustomerPrincipal, id: string) {
     const m = await this.ownMembership(me, id);
-    const [entries, rewards, stores] = await Promise.all([
+    const [entries, rewards, stores, products] = await Promise.all([
       this.prisma.ledgerEntry.findMany({
         where: { membershipId: m.id, type: { in: CUSTOMER_VISIBLE } },
         orderBy: { createdAt: 'desc' },
         take: 100,
-        select: { id: true, type: true, quantity: true, amountCents: true, createdAt: true, storeId: true, reason: true },
+        select: { id: true, type: true, quantity: true, amountCents: true, discountCents: true, items: true, createdAt: true, storeId: true, reason: true },
       }),
       this.prisma.reward.findMany({ where: { membershipId: m.id }, orderBy: { createdAt: 'desc' }, take: 50 }),
       this.prisma.store.findMany({ where: { tenantId: m.tenantId }, select: { id: true, name: true } }),
+      m.program.kind === 'PONTOS' ? this.prisma.programProduct.findMany({ ...ACTIVE_PRODUCTS, where: { programId: m.programId, active: true } }) : [],
     ]);
     const storeName = new Map(stores.map((s) => [s.id, s.name]));
     const p = m.program;
@@ -223,6 +227,8 @@ export class MeService {
         redeemWeekdaysText: p.redeemWeekdays.length ? describeWeekdays(p.redeemWeekdays) : null,
         redeemBlockedToday: redeemRestriction(p),
       },
+      /** Programa por pontos: o que dá pontos e quantos. */
+      products,
       marketingConsent: m.marketingConsent,
       archivedAt: m.archivedAt,
       firstVisitAt: m.firstVisitAt,
@@ -240,6 +246,8 @@ export class MeService {
         type: e.type,
         quantity: e.quantity,
         amountCents: e.amountCents,
+        discountCents: e.discountCents,
+        items: e.items,
         createdAt: e.createdAt,
         storeName: e.storeId ? (storeName.get(e.storeId) ?? null) : null,
       })),
@@ -353,6 +361,9 @@ export class MeService {
     const toPublic = (p: (typeof t.programs)[number]) => ({
       id: p.id,
       name: p.name,
+      kind: p.kind,
+      pointValueCents: p.pointValueCents,
+      minRedeemPoints: p.minRedeemPoints,
       goal: p.goal,
       unitLabel: p.unitLabel,
       unitLabelPlural: pluralize(p.unitLabel, p.unitLabelPlural),

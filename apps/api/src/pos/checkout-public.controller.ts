@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { Controller, Get, HttpCode, Injectable, Param, Post, UseGuards } from '@nestjs/common';
 import { CurrentCustomer, CustomerAuthGuard, CustomerPrincipal } from '../auth/customer-auth.guard';
 import { BRANDING_SELECT, brandStyle, logoUrlOf } from '../common/branding';
@@ -6,6 +7,7 @@ import { sha256 } from '../common/crypto';
 import { AppError, forbidden, gone, notFound } from '../common/errors';
 import { tr } from '../common/region';
 import { LoyaltyService, pluralize } from '../loyalty/loyalty.service';
+import type { PointItem } from '../loyalty/points';
 import { PrismaService } from '../prisma/prisma.service';
 import { LIMITS } from '../rate-limit/limits';
 import { RateLimit } from '../rate-limit/rate-limit.decorator';
@@ -54,6 +56,7 @@ export class CheckoutClaimService {
         rewardDescription: program.rewardDescription,
         kind: program.kind,
         stampValueCents: program.kind === 'VALOR' ? program.stampValueCents : null,
+        pointValueCents: program.kind === 'PONTOS' ? program.pointValueCents : null,
       },
     };
   }
@@ -97,7 +100,7 @@ export class CheckoutClaimService {
   }
 
   private creditInput(
-    t: { id: string; tenantId: string; storeId: string; programId: string; staffUserId: string; quantity: number; amountCents: number | null },
+    t: { id: string; tenantId: string; storeId: string; programId: string; staffUserId: string; quantity: number; amountCents: number | null; items: Prisma.JsonValue },
     customerId: string,
   ) {
     return {
@@ -107,6 +110,7 @@ export class CheckoutClaimService {
       programId: t.programId,
       quantity: t.quantity,
       amountCents: t.amountCents,
+      resolvedItems: t.items as unknown as PointItem[] | null,
       source: 'QR_TEMPORARIO' as const,
       staffUserId: t.staffUserId,
       checkoutTokenId: t.id,

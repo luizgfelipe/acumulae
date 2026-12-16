@@ -8,7 +8,9 @@ import { maskName, shortName } from '../common/names';
 import { normalizePhone } from '../common/phone';
 import { tr } from '../common/region';
 import { LoyaltyService, assertAmount, redeemRestriction, summarize } from '../loyalty/loyalty.service';
+import { ACTIVE_PRODUCTS, MAX_POINTS, PointItem, itemTotals, pointItemsSchema } from '../loyalty/points';
 import { PersonalQrService } from '../loyalty/personal-qr.service';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 export const CHECKOUT_TTL_MINUTES = 10;
@@ -18,13 +20,15 @@ const REF_TTL_SECONDS = 10 * 60;
 const REDEEM_WINDOW_SECONDS = 5 * 60;
 
 export const resolveQrSchema = z.object({ qr: z.string().trim().min(10).max(300) });
-/** Selos (programa por selo) ou valor da compra em centavos (programa por valor); o programa decide qual vale. */
+/** Selos (por selo), valor da compra em centavos (por valor) ou produtos (por pontos); o programa decide qual vale. */
 const creditAmountFields = {
   quantity: z.number().int().min(1).max(100).nullish(),
   /** Teto só técnico: o limite de proteção (com mensagem clara) é conferido no crédito. */
   amountCents: z.number().int().min(1).max(100_000_000).nullish(),
+  items: pointItemsSchema.nullish(),
 };
-const hasAmount = (b: { quantity?: number | null; amountCents?: number | null }) => b.quantity != null || b.amountCents != null;
+const hasAmount = (b: { quantity?: number | null; amountCents?: number | null; items?: unknown[] | null }) =>
+  b.quantity != null || b.amountCents != null || !!b.items?.length;
 const amountMissing = () => ({
   message: tr('informe a quantidade ou o valor da compra', 'indique a quantidade ou o valor da compra'),
   path: ['quantity'],
@@ -44,6 +48,20 @@ export const redeemSchema = z.object({
   rewardId: z.string().uuid().nullish(),
   /** Quantas recompensas disponíveis usar agora (padrão 1). */
   quantity: z.number().int().min(1).max(50).default(1),
+});
+/** Abater uma compra com os pontos do cliente. */
+export const redeemPointsSchema = z.object({
+  customerRef: z.string().min(10).max(2000),
+  programId: z.string().uuid(),
+  purchaseCents: z.number().int().min(1).max(100_000_000),
+  /** Pontos mostrados na tela do caixa; se o saldo mudou, o resgate é recusado. */
+  points: z.number().int().min(1).nullish(),
+});
+/** Pontos do cartão fidelidade antigo, sem compra. */
+export const migratePointsSchema = z.object({
+  customerRef: z.string().min(10).max(2000),
+  programId: z.string().uuid(),
+  points: z.number().int().min(1).max(MAX_POINTS),
 });
 export const checkoutCreateSchema = z
   .object({
@@ -93,7 +111,21 @@ export class PosService {
   /** Programas ativos do estabelecimento (para escolher no caixa). */
   async programs(ctx: PosCtx) {
     const ps = await this.loyalty.activePrograms(this.prisma, ctx.tenantId);
-    return ps.map((p) => ({ ...summarize(null, p), maxPerEntry: p.maxPerEntry, maxAmountPerEntryCents: p.maxAmountPerEntryCents }));
+    const products = await this.productsOf(ps);
+    return ps.map((p) => ({
+      ...summarize(null, p),
+      maxPerEntry: p.maxPerEntry,
+      maxAmountPerEntryCents: p.maxAmountPerEntryCents,
+      products: products.get(p.id) ?? [],
+    }));
+  }
+
+  /** Produtos ativos dos programas por pontos, para o caixa montar a compra. */
+  private async productsOf(programs: Array<{ id: string; kind: string }>) {
+    const ids = programs.filter((p) => p.kind === 'PONTOS').map((p) => p.id);
+    if (!ids.length) return new Map<string, never[]>();
+    const rows = await this.prisma.loyaltyProgram.findMany({ where: { id: { in: ids } }, select: { id: true, products: ACTIVE_PRODUCTS } });
+    return new Map(rows.map((r) => [r.id, r.products]));
   }
 
   /**
@@ -113,8 +145,19 @@ export class PosService {
     const byProgram = new Map(memberships.map((m) => [m.programId, m]));
     const programs = [
       ...active,
-      ...memberships.filter((m) => !m.program.active && m.cachedRewardsAvailable > 0).map((m) => m.program),
+      ...memberships
+        .filter((m) => !m.program.active && (m.cachedRewardsAvailable > 0 || (m.program.kind === 'PONTOS' && m.cachedBalance > 0)))
+        .map((m) => m.program),
     ];
+    const products = await this.productsOf(programs);
+    const migrated = new Set(
+      (
+        await this.prisma.ledgerEntry.findMany({
+          where: { membershipId: { in: memberships.map((m) => m.id) }, type: 'MIGRACAO', reversedBy: { is: null } },
+          select: { membershipId: true },
+        })
+      ).map((e) => e.membershipId),
+    );
     return {
       customerRef: await this.signRef(ctx.tenantId, customerId, src),
       source: src,
@@ -127,6 +170,12 @@ export class PosService {
           ...summarize(m, p),
           maxPerEntry: p.maxPerEntry,
           maxAmountPerEntryCents: p.maxAmountPerEntryCents,
+          products: products.get(p.id) ?? [],
+          /** Programa por pontos: o caixa pode lançar os pontos do cartão antigo deste cliente (até `maxPoints`). */
+          migration:
+            p.kind === 'PONTOS' && p.active && p.migrationEnabled && p.migrationMaxPoints && !(m && migrated.has(m.id))
+              ? { maxPoints: p.migrationMaxPoints }
+              : null,
           rewards: (m?.rewards ?? []).map((r) => ({ id: r.id, description: r.description, unlockedAt: r.createdAt })),
           redeem: {
             // RN-61 (revisada): resgate com o cliente identificado pelo QR pessoal ou pelo telefone.
@@ -175,6 +224,7 @@ export class PosService {
       programId: body.programId,
       quantity: body.quantity,
       amountCents: body.amountCents,
+      items: body.items,
       source: ref.src,
       idempotencyKey: `pos:${idempotencyKey}`,
     });
@@ -190,11 +240,56 @@ export class PosService {
     };
   }
 
-  async redeem(ctx: PosCtx, body: z.infer<typeof redeemSchema>, idempotencyKey: string) {
-    const ref = await this.readRef(ctx, body.customerRef);
+  /** Para resgatar, o cliente precisa ter sido identificado há pouco. */
+  private async readFreshRef(ctx: PosCtx, customerRef: string) {
+    const ref = await this.readRef(ctx, customerRef);
     if (Date.now() / 1000 - ref.iat > REDEEM_WINDOW_SECONDS) {
       throw new AppError(409, 'CUSTOMER_READ_EXPIRED', tr('A identificação expirou. Busque o cliente novamente.', 'A identificação expirou. Procure o cliente novamente.'));
     }
+    return ref;
+  }
+
+  /** Programa por pontos: abate a compra com o saldo do cliente. */
+  async redeemPoints(ctx: PosCtx, body: z.infer<typeof redeemPointsSchema>, idempotencyKey: string) {
+    const ref = await this.readFreshRef(ctx, body.customerRef);
+    const r = await this.loyalty.redeemPoints({
+      ...ctx,
+      customerId: ref.cid,
+      programId: body.programId,
+      purchaseCents: body.purchaseCents,
+      expectedPoints: body.points,
+      source: ref.src,
+      idempotencyKey: `pos:${idempotencyKey}`,
+    });
+    const purchaseCents = r.entry.amountCents ?? 0;
+    const discountCents = r.entry.discountCents ?? 0;
+    return {
+      entryId: r.entry.id,
+      replay: r.replay,
+      pointsUsed: -r.entry.quantity,
+      purchaseCents,
+      discountCents,
+      toPayCents: purchaseCents - discountCents,
+      card: r.card,
+    };
+  }
+
+  /** Programa por pontos: lança os pontos do cartão antigo. */
+  async migratePoints(ctx: PosCtx, body: z.infer<typeof migratePointsSchema>, idempotencyKey: string) {
+    const ref = await this.readRef(ctx, body.customerRef);
+    const r = await this.loyalty.migratePoints({
+      ...ctx,
+      customerId: ref.cid,
+      programId: body.programId,
+      points: body.points,
+      source: ref.src,
+      idempotencyKey: `pos:${idempotencyKey}`,
+    });
+    return { entryId: r.entry.id, replay: r.replay, points: r.entry.quantity, card: r.card };
+  }
+
+  async redeem(ctx: PosCtx, body: z.infer<typeof redeemSchema>, idempotencyKey: string) {
+    const ref = await this.readFreshRef(ctx, body.customerRef);
     const r = await this.loyalty.redeem({
       tenantId: ctx.tenantId,
       storeId: ctx.storeId,
@@ -223,7 +318,11 @@ export class PosService {
     const byValue = program.kind === 'VALOR';
     let quantity = 0;
     let amountCents: number | null = null;
-    if (byValue) {
+    let items: PointItem[] | null = null;
+    if (program.kind === 'PONTOS') {
+      items = await this.loyalty.resolveItems(this.prisma, program.id, body.items);
+      ({ points: quantity, amountCents } = itemTotals(items));
+    } else if (byValue) {
       assertAmount(program, body.amountCents);
       amountCents = body.amountCents;
     } else {
@@ -243,6 +342,7 @@ export class PosService {
         tokenHash: sha256(token),
         quantity,
         amountCents,
+        items: items ? (items as unknown as Prisma.InputJsonValue) : undefined,
         expiresAt: new Date(Date.now() + CHECKOUT_TTL_MINUTES * 60_000),
       },
     });
@@ -282,7 +382,7 @@ export class PosService {
   /** Últimos lançamentos da unidade, para conferência rápida (seção 7.2). */
   async recent(ctx: PosCtx) {
     const entries = await this.prisma.ledgerEntry.findMany({
-      where: { tenantId: ctx.tenantId, storeId: ctx.storeId, type: { in: ['CREDITO', 'RESGATE'] } },
+      where: { tenantId: ctx.tenantId, storeId: ctx.storeId, type: { in: ['CREDITO', 'RESGATE', 'MIGRACAO'] } },
       orderBy: { createdAt: 'desc' },
       take: 15,
       include: {
@@ -297,6 +397,7 @@ export class PosService {
       type: e.type,
       quantity: e.quantity,
       amountCents: e.amountCents,
+      discountCents: e.discountCents,
       source: e.source,
       createdAt: e.createdAt,
       customerName: shortName(e.membership.customer.name),

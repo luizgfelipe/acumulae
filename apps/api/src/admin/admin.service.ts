@@ -25,7 +25,8 @@ import { SEGMENTS, SEGMENT_CODES } from '../common/segments';
 import { emailSchema, hexColorSchema, pageSchema, slugSchema, weekdaysSchema } from '../common/schemas';
 import { addDays, localDay, localToUtc, startOfMonthLocal } from '../common/time';
 import { tr } from '../common/region';
-import { LoyaltyService, pluralize, summarize } from '../loyalty/loyalty.service';
+import { LoyaltyService, isReversible, pluralize, summarize } from '../loyalty/loyalty.service';
+import { pointsSummary } from '../loyalty/points';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { InvitesService } from '../staff/invites.service';
 import { MAX_MONTHS_BACK, assertStore, dashboardQuerySchema, monthPeriod, periodFigures, shiftMonth, unlockedAt } from './insights.service';
@@ -134,7 +135,8 @@ export class AdminService {
     const firstMonth = started < oldest ? oldest : started;
     const active = await this.loyalty.activePrograms(this.prisma, t);
     // Com um programa, os selos usam o nome dele ("rodízios"); com vários, o termo genérico.
-    const unitLabelPlural = active.length === 1 ? pluralize(active[0].unitLabel, active[0].unitLabelPlural) : tr('selos', 'carimbos');
+    const generic = active.some((p) => p.kind === 'PONTOS') ? tr('selos e pontos', 'carimbos e pontos') : tr('selos', 'carimbos');
+    const unitLabelPlural = active.length === 1 ? pluralize(active[0].unitLabel, active[0].unitLabelPlural) : generic;
     return {
       since,
       month: period.month,
@@ -535,6 +537,7 @@ export class AdminService {
         marketingConsent: m.marketingConsent,
         balance: m.cachedBalance,
         goal: m.program.goal,
+        points: pointsSummary(m.program, m.cachedBalance, m.firstRedeemedAt),
         rewardsAvailable: m.cachedRewardsAvailable,
         lastVisitAt: m.lastVisitAt,
         joinedAt: m.createdAt,
@@ -610,6 +613,8 @@ export class AdminService {
         type: e.type,
         quantity: e.quantity,
         amountCents: e.amountCents,
+        discountCents: e.discountCents,
+        items: e.items,
         rewardsDelta: e.rewardsDelta,
         source: e.source,
         createdAt: e.createdAt,
@@ -621,7 +626,7 @@ export class AdminService {
         reason: e.reason,
         reversesEntryId: e.reversesEntryId,
         reversedBy: e.reversedBy,
-        reversible: (e.type === 'CREDITO' || e.type === 'RESGATE') && !e.reversedBy,
+        reversible: isReversible(e.type) && !e.reversedBy,
       })),
     };
   }

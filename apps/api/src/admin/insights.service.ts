@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { badRequest, notFound } from '../common/errors';
 import { addDays, localDay, localToUtc, timeZone } from '../common/time';
 import { effectivePlan, planFeatureError } from '../plans/plans';
+import { POINTS_REDEEM_WHERE, VISIT_SQL, VISIT_WHERE } from '../loyalty/points';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AdminCtx } from './admin.service';
 
@@ -96,7 +97,7 @@ export function unlockedAt(storeId: string | undefined): Prisma.Sql {
 export async function periodFigures(prisma: PrismaService, tenantId: string, from: Date, to?: Date, storeId?: string) {
   const range = { gte: from, ...(to ? { lt: to } : {}) };
   const store = storeId ? { storeId } : {};
-  const [since, credits, reversedCredits, entries, rewardsUnlocked, rewardsRedeemed] = await Promise.all([
+  const [since, credits, reversedCredits, entries, rewardsUnlocked, rewardsRedeemed, pointsRedeemed] = await Promise.all([
     storeId
       ? prisma.$queryRaw<{ at: Date }[]>`
           SELECT MIN(x.at) AS at FROM (
@@ -111,7 +112,7 @@ export async function periodFigures(prisma: PrismaService, tenantId: string, fro
           .then((rows) => rows.map((r) => r._min.createdAt).filter((d): d is Date => !!d)),
     prisma.ledgerEntry.aggregate({ where: { tenantId, ...store, type: 'CREDITO', createdAt: range }, _sum: { quantity: true } }),
     prisma.ledgerEntry.aggregate({ where: { tenantId, ...store, type: 'ESTORNO_CREDITO', createdAt: range }, _sum: { quantity: true } }),
-    prisma.ledgerEntry.count({ where: { tenantId, ...store, type: 'CREDITO', createdAt: range, reversedBy: { is: null } } }),
+    prisma.ledgerEntry.count({ where: { tenantId, ...store, ...VISIT_WHERE, createdAt: range, reversedBy: { is: null } } }),
     storeId
       ? prisma.$queryRaw<{ n: bigint }[]>`
           SELECT COUNT(*) AS n FROM rewards rw
@@ -119,6 +120,7 @@ export async function periodFigures(prisma: PrismaService, tenantId: string, fro
             ${to ? Prisma.sql`AND rw.created_at < ${to}` : Prisma.empty} ${unlockedAt(storeId)}`.then(([r]) => Number(r.n))
       : prisma.reward.count({ where: { tenantId, createdAt: range, status: { not: 'ESTORNADA' } } }),
     prisma.reward.count({ where: { tenantId, status: 'RESGATADA', redeemedAt: range, ...(storeId ? { redeemedStoreId: storeId } : {}) } }),
+    prisma.ledgerEntry.count({ where: { tenantId, ...store, ...POINTS_REDEEM_WHERE, createdAt: range } }),
   ]);
   return {
     // Clientes com cartão até o fim do intervalo.
@@ -127,7 +129,8 @@ export async function periodFigures(prisma: PrismaService, tenantId: string, fro
     stamps: (credits._sum.quantity ?? 0) + (reversedCredits._sum.quantity ?? 0),
     entries,
     rewardsUnlocked,
-    rewardsRedeemed,
+    // Recompensas resgatadas e compras abatidas com pontos.
+    rewardsRedeemed: rewardsRedeemed + pointsRedeemed,
   };
 }
 
@@ -166,7 +169,7 @@ export class InsightsService {
     const visits = Prisma.sql`
       SELECT m.customer_id, (e.created_at AT TIME ZONE ${timeZone()}::text)::date AS day, MIN(e.created_at) AS at
       FROM ledger_entries e JOIN memberships m ON m.id = e.membership_id
-      WHERE e.tenant_id = ${t}::uuid AND e.type = 'CREDITO' ${atStore}
+      WHERE e.tenant_id = ${t}::uuid AND ${VISIT_SQL} ${atStore}
         AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses_entry_id = e.id)
       GROUP BY 1, 2`;
     const withFirst = Prisma.sql`WITH v AS (${visits}), f AS (SELECT customer_id, MIN(day) AS first_day FROM v GROUP BY 1)`;
@@ -239,10 +242,14 @@ export class InsightsService {
         FROM rewards rw WHERE rw.tenant_id = ${t}::uuid AND rw.status <> 'ESTORNADA' AND rw.created_at >= ${firstStart} ${unlockedAt(store)}
         GROUP BY 1`,
       this.prisma.$queryRaw<{ month: string; n: bigint }[]>`
-        SELECT to_char(redeemed_at AT TIME ZONE ${tz}::text, 'YYYY-MM') AS month, COUNT(*) AS n
-        FROM rewards WHERE tenant_id = ${t}::uuid AND status = 'RESGATADA' AND redeemed_at >= ${firstStart}
-          ${store ? Prisma.sql`AND redeemed_store_id = ${store}::uuid` : Prisma.empty}
-        GROUP BY 1`,
+        SELECT to_char(x.at AT TIME ZONE ${tz}::text, 'YYYY-MM') AS month, COUNT(*) AS n FROM (
+          SELECT redeemed_at AS at FROM rewards WHERE tenant_id = ${t}::uuid AND status = 'RESGATADA' AND redeemed_at >= ${firstStart}
+            ${store ? Prisma.sql`AND redeemed_store_id = ${store}::uuid` : Prisma.empty}
+          UNION ALL
+          SELECT e.created_at FROM ledger_entries e
+          WHERE e.tenant_id = ${t}::uuid AND e.type = 'RESGATE' AND e.discount_cents IS NOT NULL AND e.created_at >= ${firstStart} ${atStore}
+            AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses_entry_id = e.id)
+        ) x GROUP BY 1`,
       // Tempo para completar um cartão: da recompensa anterior do mesmo cartão (ou da primeira visita) até a liberação.
       this.prisma.$queryRaw<{ complete: number | null; redeem: number | null; unlocked: bigint; redeemedOfUnlocked: bigint }[]>`
         WITH r AS (
@@ -263,8 +270,8 @@ export class InsightsService {
     const today = localDay();
     const notReversed = Prisma.sql`NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses_entry_id = e.id)`;
     const [valuePrograms, spendRows, announcementRows, riskRows] = await Promise.all([
-      this.prisma.loyaltyProgram.count({ where: { tenantId: t, kind: 'VALOR' } }),
-      // Programa por valor: compras (créditos com valor, não estornados) por mês.
+      this.prisma.loyaltyProgram.count({ where: { tenantId: t, kind: { in: ['VALOR', 'PONTOS'] } } }),
+      // Programas por valor e por pontos: compras (créditos com valor, não estornados) por mês.
       this.prisma.$queryRaw<{ month: string; amount: bigint; purchases: bigint }[]>`
         SELECT to_char(e.created_at AT TIME ZONE ${tz}::text, 'YYYY-MM') AS month, SUM(e.amount_cents) AS amount, COUNT(*) AS purchases
         FROM ledger_entries e

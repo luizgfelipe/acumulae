@@ -8,6 +8,8 @@ import {
   checkoutCreateSchema,
   creditSchema,
   idempotencyKeySchema,
+  migratePointsSchema,
+  redeemPointsSchema,
   redeemSchema,
   resolveQrSchema,
 } from './pos.service';
@@ -49,6 +51,26 @@ export class PosController {
     @Body(new ZodPipe(redeemSchema)) body: z.infer<typeof redeemSchema>,
   ) {
     return this.pos.redeem(ctxOf(s), body, idempotencyKeySchema.parse(key));
+  }
+
+  /** Programa por pontos: abate a compra com o saldo do cliente. */
+  @Post('points/redemptions')
+  redeemPoints(
+    @CurrentStaff() s: StoreStaff,
+    @Headers('idempotency-key') key: string,
+    @Body(new ZodPipe(redeemPointsSchema)) body: z.infer<typeof redeemPointsSchema>,
+  ) {
+    return this.pos.redeemPoints(ctxOf(s), body, idempotencyKeySchema.parse(key));
+  }
+
+  /** Programa por pontos: pontos do cartão fidelidade antigo, sem compra. */
+  @Post('points/migrations')
+  migratePoints(
+    @CurrentStaff() s: StoreStaff,
+    @Headers('idempotency-key') key: string,
+    @Body(new ZodPipe(migratePointsSchema)) body: z.infer<typeof migratePointsSchema>,
+  ) {
+    return this.pos.migratePoints(ctxOf(s), body, idempotencyKeySchema.parse(key));
   }
 
   @Post('checkout-tokens')

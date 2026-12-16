@@ -22,7 +22,7 @@ import {
   storeUpdateSchema,
 } from './admin.service';
 import { InsightsService, dashboardQuerySchema, insightsQuerySchema } from './insights.service';
-import { ProgramsService, programCreateSchema, programInputSchema } from './programs.service';
+import { ProgramsService, productInputSchema, programCreateSchema, programInputSchema } from './programs.service';
 import { ExportQuery, ReportsService, birthdaysQuerySchema, exportQuerySchema, inactiveQuerySchema, staffReportQuerySchema } from './reports.service';
 
 function ctxOf(s: TenantStaff): AdminCtx {
@@ -99,6 +99,36 @@ export class AdminController {
   @Delete('programs/:id')
   removeProgram(@CurrentStaff() s: TenantStaff, @Param('id', ParseUUIDPipe) id: string) {
     return this.programsSvc.remove(ctxOf(s), id);
+  }
+
+  /** Produtos que dão pontos (programa por pontos). */
+  @Get('programs/:id/products')
+  products(@CurrentStaff() s: TenantStaff, @Param('id', ParseUUIDPipe) id: string) {
+    return this.programsSvc.products(ctxOf(s), id);
+  }
+
+  @Post('programs/:id/products')
+  createProduct(
+    @CurrentStaff() s: TenantStaff,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(productInputSchema)) b: z.infer<typeof productInputSchema>,
+  ) {
+    return this.programsSvc.createProduct(ctxOf(s), id, b);
+  }
+
+  @Put('programs/:id/products/:productId')
+  updateProduct(
+    @CurrentStaff() s: TenantStaff,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
+    @Body(new ZodPipe(productInputSchema)) b: z.infer<typeof productInputSchema>,
+  ) {
+    return this.programsSvc.updateProduct(ctxOf(s), id, productId, b);
+  }
+
+  @Delete('programs/:id/products/:productId')
+  removeProduct(@CurrentStaff() s: TenantStaff, @Param('id', ParseUUIDPipe) id: string, @Param('productId', ParseUUIDPipe) productId: string) {
+    return this.programsSvc.removeProduct(ctxOf(s), id, productId);
   }
 
   @Put('branding')
