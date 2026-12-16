@@ -42,7 +42,7 @@ describe('abatimento (1 ponto = R$ 0,10)', () => {
 describe('mínimo para usar os pontos', () => {
   const program = { kind: 'PONTOS' as const, pointValueCents: 10, minRedeemPoints: 48 };
 
-  it('é sobre o saldo', () => {
+  it('diz quanto falta no saldo para chegar a ele', () => {
     expect(pointsSummary(program, 40)).toEqual({ valueCents: 10, balanceCents: 400, minPoints: 48, missing: 8 });
     expect(pointsSummary(program, 48)).toMatchObject({ missing: 0 });
   });

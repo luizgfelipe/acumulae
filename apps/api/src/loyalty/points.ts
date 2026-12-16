@@ -75,9 +75,9 @@ export interface PointsSummary {
   valueCents: number;
   /** Quanto vale o saldo, em centavos. */
   balanceCents: number;
-  /** Saldo mínimo para usar os pontos, em todo resgate; null = a partir de 1 ponto. */
+  /** Mínimo de pontos a usar em cada compra; null = a partir de 1 ponto. */
   minPoints: number | null;
-  /** Quantos pontos faltam para poder usar (0 = já pode). */
+  /** Quantos pontos faltam no saldo para chegar ao mínimo (0 = já pode usar). */
   missing: number;
 }
 

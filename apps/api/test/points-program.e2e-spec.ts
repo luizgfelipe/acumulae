@@ -20,7 +20,7 @@ afterAll(async () => {
   await app.close();
 });
 
-/** 1 ponto = R$ 0,10; usa a partir de 48 pontos de saldo. O painel não envia meta nem recompensa. */
+/** 1 ponto = R$ 0,10; mínimo de 48 pontos por uso. O painel não envia meta nem recompensa. */
 const pointsProgram = {
   name: 'Clube do Sorvete',
   kind: 'PONTOS',
@@ -109,27 +109,30 @@ describe('Programa por pontos: resgate', () => {
   });
 
   it('usa só os pontos que cabem na compra', async () => {
-    const { migrate, use, membership } = await setup();
+    const { migrate, use, membership } = await setup({ minRedeemPoints: null });
     await migrate(48).expect(201);
     expect((await use(300).expect(201)).body).toMatchObject({ pointsUsed: 30, toPayCents: 0 });
     expect(await membership()).toMatchObject({ cachedBalance: 18 });
   });
 
-  it('o mínimo vale em todo resgate', async () => {
+  it('o mínimo é de pontos usados em cada compra, sempre', async () => {
     const { migrate, use, reverse, small, buy, membership, reconcile } = await setup();
     await migrate(47).expect(201);
     expect((await use(1000).expect(409)).body.code).toBe('BELOW_MIN_POINTS');
     await buy([{ productId: small, quantity: 1 }]).expect(201); // 50 pontos
-    const first = await use(450).expect(201); // sobram 5
-    expect((await use(20).expect(409)).body.code).toBe('BELOW_MIN_POINTS'); // já usou antes, mas precisa juntar 48 de novo
-    await reverse(first.body.entryId).expect(200);
-    await use(20).expect(201); // com 50 de volta, pode
-    expect(await membership()).toMatchObject({ cachedBalance: 48 });
+    const first = await use(480).expect(201); // sobram 2
+    expect((await use(20).expect(409)).body.code).toBe('BELOW_MIN_POINTS'); // já usou antes, e o mínimo continua
+    await reverse(first.body.entryId).expect(200); // 50 de volta
+    expect((await use(1100, { points: 10 }).expect(409)).body.code).toBe('BELOW_MIN_POINTS');
+    expect((await use(1100, { points: 47 }).expect(409)).body.code).toBe('BELOW_MIN_POINTS');
+    expect((await use(479).expect(400)).body.code).toBe('PURCHASE_TOO_SMALL'); // só cabem 47 pontos
+    await use(480).expect(201); // exatamente 48
+    expect(await membership()).toMatchObject({ cachedBalance: 2 });
     expect(await reconcile()).toEqual([]);
   });
 
   it('o cliente escolhe quantos pontos usar', async () => {
-    const { migrate, use, membership, reconcile } = await setup();
+    const { migrate, use, membership, reconcile } = await setup({ minRedeemPoints: null });
     await migrate(60).expect(201);
     expect((await use(1100, { points: 10 }).expect(201)).body).toMatchObject({ pointsUsed: 10, discountCents: 100, toPayCents: 1000 });
     expect((await use(300, { points: 31 }).expect(400)).body.code).toBe('POINTS_ABOVE_PURCHASE');
@@ -239,10 +242,11 @@ describe('Programa por pontos: cadastro', () => {
   });
 
   it('com clientes, o valor do ponto pode mudar: vale para o saldo, e o resgate já feito não muda', async () => {
-    const { pos, url, c, migrate, use, reverse, membership, reconcile } = await setup();
+    const noMin = { ...pointsProgram, minRedeemPoints: null };
+    const { pos, url, c, migrate, use, reverse, membership, reconcile } = await setup(noMin);
     await migrate(100).expect(201);
     const before = await use(1100, { points: 10, pointValueCents: 10 }).expect(201);
-    await pos.put(url).send({ ...pointsProgram, pointValueCents: 20 }).expect(200);
+    await pos.put(url).send({ ...noMin, pointValueCents: 20 }).expect(200);
     const detail = await c.agent.get(`/api/me/memberships/${(await membership()).id}`).expect(200);
     expect(detail.body.points).toMatchObject({ valueCents: 20, balanceCents: 1800 });
     expect(detail.body.history[0]).toMatchObject({ type: 'RESGATE', quantity: -10, discountCents: 100 });

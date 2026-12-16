@@ -574,7 +574,7 @@ export class LoyaltyService {
 
   /**
    * Abate a compra com os pontos do cliente: a quantidade escolhida ou, sem ela, tudo o que couber na compra.
-   * O mínimo do programa é sobre o saldo e vale em todo resgate.
+   * O mínimo do programa é de pontos usados em cada compra.
    * A compra com abatimento não gera pontos. Vale também com o programa desativado, para usar o saldo.
    */
   async redeemPoints(input: RedeemPointsInput) {
@@ -598,7 +598,7 @@ export class LoyaltyService {
     if (m.cachedBalance < 1) throw noPoints();
     const { minPoints, missing } = pointsSummary(program, m.cachedBalance)!;
     if (missing > 0) {
-      throw new AppError(409, 'BELOW_MIN_POINTS', `O cliente precisa ter pelo menos ${minPoints} pontos para usar. Ele tem ${m.cachedBalance}.`);
+      throw new AppError(409, 'BELOW_MIN_POINTS', `O mínimo é usar ${minPoints} pontos por compra. O cliente tem ${m.cachedBalance}.`);
     }
 
     if (input.expectedValueCents != null && input.expectedValueCents !== program.pointValueCents) {
@@ -612,9 +612,16 @@ export class LoyaltyService {
     if (d.points < 1) {
       throw badRequest('PURCHASE_TOO_SMALL', `A compra precisa ser de pelo menos ${formatMoney(program.pointValueCents)}, o valor de 1 ponto.`);
     }
+    if (minPoints && input.purchaseCents < minPoints * program.pointValueCents) {
+      throw badRequest(
+        'PURCHASE_TOO_SMALL',
+        `O mínimo é usar ${minPoints} pontos: a compra precisa ser de pelo menos ${formatMoney(minPoints * program.pointValueCents)}.`,
+      );
+    }
     if (input.points != null && input.points !== d.points) {
       throw badRequest('POINTS_ABOVE_PURCHASE', `Nesta compra dá para usar até ${d.points} pontos.`);
     }
+    if (minPoints && d.points < minPoints) throw new AppError(409, 'BELOW_MIN_POINTS', `O mínimo é usar ${minPoints} pontos por compra.`);
 
     const now = new Date();
     const entry = await tx.ledgerEntry.create({
