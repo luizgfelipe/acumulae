@@ -63,9 +63,9 @@ export function assertPurchase(amountCents: number) {
   }
 }
 
-/** Abatimento: usa todos os pontos que couberem na compra, sem passar do total dela. */
-export function pointsDiscount(balance: number, purchaseCents: number, pointValueCents: number) {
-  const points = Math.max(0, Math.min(balance, Math.floor(purchaseCents / pointValueCents)));
+/** Abatimento com até `available` pontos: usa todos os que couberem na compra, sem passar do total dela. */
+export function pointsDiscount(available: number, purchaseCents: number, pointValueCents: number) {
+  const points = Math.max(0, Math.min(available, Math.floor(purchaseCents / pointValueCents)));
   const discountCents = points * pointValueCents;
   return { points, discountCents, toPayCents: purchaseCents - discountCents };
 }
@@ -75,21 +75,24 @@ export interface PointsSummary {
   valueCents: number;
   /** Quanto vale o saldo, em centavos. */
   balanceCents: number;
-  /** Mínimo que ainda vale para este cliente; null = já pode usar a partir de 1 ponto. */
+  /** Saldo mínimo para usar os pontos, em todo resgate; null = a partir de 1 ponto. */
   minPoints: number | null;
   /** Quantos pontos faltam para poder usar (0 = já pode). */
   missing: number;
 }
 
-/** Situação dos pontos do cliente. O mínimo só vale até o primeiro resgate. */
+/** Situação dos pontos do cliente. */
 export function pointsSummary(
   p: Pick<LoyaltyProgram, 'kind' | 'pointValueCents' | 'minRedeemPoints'>,
   balance: number,
-  firstRedeemedAt: Date | null | undefined,
 ): PointsSummary | null {
   if (p.kind !== 'PONTOS' || !p.pointValueCents) return null;
-  const minPoints = firstRedeemedAt ? null : p.minRedeemPoints;
-  return { valueCents: p.pointValueCents, balanceCents: balance * p.pointValueCents, minPoints, missing: Math.max(0, (minPoints ?? 1) - balance) };
+  return {
+    valueCents: p.pointValueCents,
+    balanceCents: balance * p.pointValueCents,
+    minPoints: p.minRedeemPoints,
+    missing: Math.max(0, (p.minRedeemPoints ?? 1) - balance),
+  };
 }
 
 /** Produtos ativos, na ordem do cadastro (caixa e app do cliente). */

@@ -54,8 +54,10 @@ export const redeemPointsSchema = z.object({
   customerRef: z.string().min(10).max(2000),
   programId: z.string().uuid(),
   purchaseCents: z.number().int().min(1).max(100_000_000),
-  /** Pontos mostrados na tela do caixa; se o saldo mudou, o resgate é recusado. */
+  /** Quantos pontos o cliente quer usar; sem isso, todos os que couberem na compra. */
   points: z.number().int().min(1).nullish(),
+  /** Valor do ponto mostrado na tela do caixa; se mudou, o resgate é recusado. */
+  pointValueCents: z.number().int().min(1).nullish(),
 });
 /** Pontos do cartão fidelidade antigo, sem compra. */
 export const migratePointsSchema = z.object({
@@ -257,7 +259,8 @@ export class PosService {
       customerId: ref.cid,
       programId: body.programId,
       purchaseCents: body.purchaseCents,
-      expectedPoints: body.points,
+      points: body.points,
+      expectedValueCents: body.pointValueCents,
       source: ref.src,
       idempotencyKey: `pos:${idempotencyKey}`,
     });

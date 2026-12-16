@@ -470,7 +470,7 @@ model LoyaltyProgram {
   maxAmountPerEntryCents Int?         @map("max_amount_per_entry_cents")
   /// PONTOS: quanto vale 1 ponto no abatimento, em centavos. Travado depois que o programa tem clientes.
   pointValueCents        Int?         @map("point_value_cents")
-  /// PONTOS: saldo mínimo para o primeiro resgate. null = sem mínimo (a partir de 1 ponto).
+  /// PONTOS: saldo mínimo para usar os pontos, em todo resgate. null = sem mínimo (a partir de 1 ponto).
   minRedeemPoints        Int?         @map("min_redeem_points")
   /// PONTOS: o caixa pode lançar os pontos do cartão antigo (uma vez por cliente).
   migrationEnabled       Boolean      @default(false) @map("migration_enabled")
@@ -543,8 +543,6 @@ model Membership {
   cachedRewardsAvailable Int       @default(0) @map("cached_rewards_available")
   /// Programa por valor: centavos que ainda não fecharam um selo e ficam para a próxima compra.
   cachedLeftoverCents    Int       @default(0) @map("cached_leftover_cents")
-  /// Programa por pontos: primeiro resgate não estornado. Preenchido, o mínimo do programa não vale mais.
-  firstRedeemedAt        DateTime? @map("first_redeemed_at") @db.Timestamptz(3)
   createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 

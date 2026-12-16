@@ -15,9 +15,6 @@ ADD COLUMN     "migration_enabled" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN     "migration_max_points" INTEGER;
 
 -- AlterTable
-ALTER TABLE "memberships" ADD COLUMN     "first_redeemed_at" TIMESTAMPTZ(3);
-
--- AlterTable
 ALTER TABLE "ledger_entries" ADD COLUMN     "discount_cents" INTEGER,
 ADD COLUMN     "items" JSONB;
 

@@ -20,7 +20,7 @@ afterAll(async () => {
   await app.close();
 });
 
-/** 1 ponto = R$ 0,10; primeiro resgate a partir de 48 pontos. O painel não envia meta nem recompensa. */
+/** 1 ponto = R$ 0,10; usa a partir de 48 pontos de saldo. O painel não envia meta nem recompensa. */
 const pointsProgram = {
   name: 'Clube do Sorvete',
   kind: 'PONTOS',
@@ -115,20 +115,26 @@ describe('Programa por pontos: resgate', () => {
     expect(await membership()).toMatchObject({ cachedBalance: 18 });
   });
 
-  it('o mínimo vale só para o primeiro resgate, e volta se ele for estornado', async () => {
+  it('o mínimo vale em todo resgate', async () => {
     const { migrate, use, reverse, small, buy, membership, reconcile } = await setup();
     await migrate(47).expect(201);
     expect((await use(1000).expect(409)).body.code).toBe('BELOW_MIN_POINTS');
     await buy([{ productId: small, quantity: 1 }]).expect(201); // 50 pontos
     const first = await use(450).expect(201); // sobram 5
-    await use(20).expect(201); // abaixo de 48, mas já começou a trocar
-    expect(await membership()).toMatchObject({ cachedBalance: 3 });
-
-    const second = await prisma.ledgerEntry.findFirstOrThrow({ where: { membershipId: (await membership()).id, type: 'RESGATE', quantity: -2 } });
-    await reverse(second.id).expect(200);
-    expect((await membership()).firstRedeemedAt).not.toBeNull();
+    expect((await use(20).expect(409)).body.code).toBe('BELOW_MIN_POINTS'); // já usou antes, mas precisa juntar 48 de novo
     await reverse(first.body.entryId).expect(200);
-    expect(await membership()).toMatchObject({ cachedBalance: 50, firstRedeemedAt: null });
+    await use(20).expect(201); // com 50 de volta, pode
+    expect(await membership()).toMatchObject({ cachedBalance: 48 });
+    expect(await reconcile()).toEqual([]);
+  });
+
+  it('o cliente escolhe quantos pontos usar', async () => {
+    const { migrate, use, membership, reconcile } = await setup();
+    await migrate(60).expect(201);
+    expect((await use(1100, { points: 10 }).expect(201)).body).toMatchObject({ pointsUsed: 10, discountCents: 100, toPayCents: 1000 });
+    expect((await use(300, { points: 31 }).expect(400)).body.code).toBe('POINTS_ABOVE_PURCHASE');
+    expect((await use(1100, { points: 51 }).expect(409)).body.code).toBe('POINTS_CHANGED');
+    expect(await membership()).toMatchObject({ cachedBalance: 50 });
     expect(await reconcile()).toEqual([]);
   });
 
@@ -139,10 +145,9 @@ describe('Programa por pontos: resgate', () => {
     expect((await use(500).expect(409)).body.code).toBe('NO_POINTS');
   });
 
-  it('recusa se o saldo mudou desde a tela do caixa, e a mesma chave não abate duas vezes', async () => {
+  it('a mesma chave não abate duas vezes', async () => {
     const { migrate, use, membership } = await setup();
     await migrate(60).expect(201);
-    expect((await use(1100, { points: 48 }).expect(409)).body.code).toBe('POINTS_CHANGED');
     const key = randomUUID();
     await use(500, {}, key).expect(201);
     expect((await use(500, {}, key).expect(201)).body).toMatchObject({ replay: true, pointsUsed: 50, toPayCents: 0 });
@@ -233,11 +238,28 @@ describe('Programa por pontos: cadastro', () => {
     await put({}).expect(200);
   });
 
-  it('com clientes, o valor do ponto trava; o mínimo e a migração podem mudar', async () => {
+  it('com clientes, o valor do ponto pode mudar: vale para o saldo, e o resgate já feito não muda', async () => {
+    const { pos, url, c, migrate, use, reverse, membership, reconcile } = await setup();
+    await migrate(100).expect(201);
+    const before = await use(1100, { points: 10, pointValueCents: 10 }).expect(201);
+    await pos.put(url).send({ ...pointsProgram, pointValueCents: 20 }).expect(200);
+    const detail = await c.agent.get(`/api/me/memberships/${(await membership()).id}`).expect(200);
+    expect(detail.body.points).toMatchObject({ valueCents: 20, balanceCents: 1800 });
+    expect(detail.body.history[0]).toMatchObject({ type: 'RESGATE', quantity: -10, discountCents: 100 });
+    // O caixa ainda mostrava o valor antigo: recusa em vez de cobrar diferente do que está na tela.
+    expect((await use(1100, { points: 10, pointValueCents: 10 }).expect(409)).body.code).toBe('POINTS_CHANGED');
+    expect((await use(1100, { points: 10, pointValueCents: 20 }).expect(201)).body).toMatchObject({ discountCents: 200, toPayCents: 900 });
+    await reverse(before.body.entryId).expect(200);
+    expect(await membership()).toMatchObject({ cachedBalance: 90 });
+    expect(await reconcile()).toEqual([]);
+  });
+
+  it('com clientes, o mínimo e a migração podem mudar, mas o tipo não', async () => {
     const { pos, url, migrate } = await setup();
     await migrate(10).expect(201);
-    expect((await pos.put(url).send({ ...pointsProgram, pointValueCents: 20 }).expect(409)).body.code).toBe('PROGRAM_VALUE_LOCKED');
     await pos.put(url).send({ ...pointsProgram, minRedeemPoints: 10, migrationEnabled: false }).expect(200);
+    const toStamps = { name: 'Selos', kind: 'SELO', goal: 10, rewardDescription: '1 grátis', unitLabel: 'selo', unitLabelPlural: null, maxPerEntry: 20, carryOverExcess: true, redeemWeekdays: [] };
+    expect((await pos.put(url).send(toStamps).expect(409)).body.code).toBe('PROGRAM_VALUE_LOCKED');
   });
 
   it('só o gestor cadastra produtos, e só do próprio estabelecimento', async () => {

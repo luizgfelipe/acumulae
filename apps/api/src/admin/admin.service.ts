@@ -537,7 +537,7 @@ export class AdminService {
         marketingConsent: m.marketingConsent,
         balance: m.cachedBalance,
         goal: m.program.goal,
-        points: pointsSummary(m.program, m.cachedBalance, m.firstRedeemedAt),
+        points: pointsSummary(m.program, m.cachedBalance),
         rewardsAvailable: m.cachedRewardsAvailable,
         lastVisitAt: m.lastVisitAt,
         joinedAt: m.createdAt,

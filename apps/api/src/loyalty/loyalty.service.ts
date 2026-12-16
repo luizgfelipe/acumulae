@@ -52,8 +52,10 @@ export interface RedeemPointsInput {
   programId: string;
   /** Total da compra, com todos os itens (inclusive os que não dão pontos). */
   purchaseCents: number;
-  /** Pontos que o caixa mostrou na tela. Se o saldo mudou desde então, o resgate é recusado. */
-  expectedPoints?: number | null;
+  /** Quantos pontos o cliente quer usar; sem isso, todos os que couberem na compra. */
+  points?: number | null;
+  /** Valor do ponto que o caixa mostrou; se mudou, recusa. */
+  expectedValueCents?: number | null;
   source: 'QR_PESSOAL' | 'TELEFONE';
   idempotencyKey: string;
 }
@@ -118,7 +120,7 @@ export function pluralize(label: string, plural?: string | null) {
 }
 
 export function summarize(
-  m: (Pick<Membership, 'id' | 'cachedBalance' | 'cachedRewardsAvailable'> & { cachedLeftoverCents?: number; firstRedeemedAt?: Date | null }) | null,
+  m: (Pick<Membership, 'id' | 'cachedBalance' | 'cachedRewardsAvailable'> & { cachedLeftoverCents?: number }) | null,
   p: LoyaltyProgram,
 ): CardSummary {
   return {
@@ -136,7 +138,7 @@ export function summarize(
     unitLabel: p.unitLabel,
     unitLabelPlural: pluralize(p.unitLabel, p.unitLabelPlural),
     rewardDescription: p.rewardDescription,
-    points: pointsSummary(p, m?.cachedBalance ?? 0, m?.firstRedeemedAt),
+    points: pointsSummary(p, m?.cachedBalance ?? 0),
   };
 }
 
@@ -424,7 +426,7 @@ export class LoyaltyService {
       tx,
       m,
       byPoints
-        ? pointsCreditMessage({ tenant, points: stamps, amountCents: amountCents!, balance, summary: pointsSummary(program, balance, m.firstRedeemedAt)! })
+        ? pointsCreditMessage({ tenant, points: stamps, amountCents: amountCents!, balance, summary: pointsSummary(program, balance)! })
         : unlocked > 0
           ? rewardUnlockedMessage({ tenant, count: unlocked, reward: program.rewardDescription })
           : creditMessage({
@@ -571,7 +573,8 @@ export class LoyaltyService {
   }
 
   /**
-   * Abate a compra com os pontos do cliente: usa o que couber, tenha ele pontos para a compra toda ou não.
+   * Abate a compra com os pontos do cliente: a quantidade escolhida ou, sem ela, tudo o que couber na compra.
+   * O mínimo do programa é sobre o saldo e vale em todo resgate.
    * A compra com abatimento não gera pontos. Vale também com o programa desativado, para usar o saldo.
    */
   async redeemPoints(input: RedeemPointsInput) {
@@ -593,17 +596,24 @@ export class LoyaltyService {
     if (!card) throw noPoints();
     const m = await this.lock(tx, card.id);
     if (m.cachedBalance < 1) throw noPoints();
-    const { minPoints, missing } = pointsSummary(program, m.cachedBalance, m.firstRedeemedAt)!;
+    const { minPoints, missing } = pointsSummary(program, m.cachedBalance)!;
     if (missing > 0) {
-      throw new AppError(409, 'BELOW_MIN_POINTS', `O primeiro resgate é a partir de ${minPoints} pontos. O cliente tem ${m.cachedBalance}.`);
+      throw new AppError(409, 'BELOW_MIN_POINTS', `O cliente precisa ter pelo menos ${minPoints} pontos para usar. Ele tem ${m.cachedBalance}.`);
     }
 
-    const d = pointsDiscount(m.cachedBalance, input.purchaseCents, program.pointValueCents);
+    if (input.expectedValueCents != null && input.expectedValueCents !== program.pointValueCents) {
+      throw conflict('POINTS_CHANGED', tr('O valor do ponto mudou. Busque o cliente novamente.', 'O valor do ponto mudou. Procure o cliente novamente.'));
+    }
+    const wanted = input.points ?? m.cachedBalance;
+    if (wanted > m.cachedBalance) {
+      throw conflict('POINTS_CHANGED', tr('O saldo do cliente mudou. Busque o cliente novamente.', 'O saldo do cliente mudou. Procure o cliente novamente.'));
+    }
+    const d = pointsDiscount(wanted, input.purchaseCents, program.pointValueCents);
     if (d.points < 1) {
       throw badRequest('PURCHASE_TOO_SMALL', `A compra precisa ser de pelo menos ${formatMoney(program.pointValueCents)}, o valor de 1 ponto.`);
     }
-    if (input.expectedPoints != null && input.expectedPoints !== d.points) {
-      throw conflict('POINTS_CHANGED', tr('O saldo do cliente mudou. Busque o cliente novamente.', 'O saldo do cliente mudou. Procure o cliente novamente.'));
+    if (input.points != null && input.points !== d.points) {
+      throw badRequest('POINTS_ABOVE_PURCHASE', `Nesta compra dá para usar até ${d.points} pontos.`);
     }
 
     const now = new Date();
@@ -625,7 +635,6 @@ export class LoyaltyService {
       where: { id: m.id },
       data: {
         cachedBalance: m.cachedBalance - d.points,
-        firstRedeemedAt: m.firstRedeemedAt ?? now,
         firstVisitAt: m.firstVisitAt ?? now,
         lastVisitAt: now,
         archivedAt: null,
@@ -708,16 +717,7 @@ export class LoyaltyService {
         idempotencyKey: `reverse:${entry.id}`,
       },
     });
-    // Sem nenhum resgate valendo, o mínimo do primeiro resgate volta a valer.
-    let firstRedeemedAt = m.firstRedeemedAt;
-    if (entry.type === 'RESGATE') {
-      const first = await tx.ledgerEntry.findFirst({
-        where: { membershipId: m.id, type: 'RESGATE', reversedBy: { is: null } },
-        orderBy: { createdAt: 'asc' },
-      });
-      firstRedeemedAt = first?.createdAt ?? null;
-    }
-    await tx.membership.update({ where: { id: m.id }, data: { cachedBalance: balance, firstRedeemedAt } });
+    await tx.membership.update({ where: { id: m.id }, data: { cachedBalance: balance } });
     await notify(tx, m, pointsReversedMessage({ tenant: await tenantName(tx, base.tenantId), type, points: Math.abs(entry.quantity), balance }));
     return { reversal: rev, cancelledRewards: 0 };
   }

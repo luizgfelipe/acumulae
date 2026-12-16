@@ -39,21 +39,20 @@ describe('abatimento (1 ponto = R$ 0,10)', () => {
   });
 });
 
-describe('mínimo para começar a trocar', () => {
+describe('mínimo para usar os pontos', () => {
   const program = { kind: 'PONTOS' as const, pointValueCents: 10, minRedeemPoints: 48 };
 
-  it('vale até o primeiro resgate', () => {
-    expect(pointsSummary(program, 40, null)).toEqual({ valueCents: 10, balanceCents: 400, minPoints: 48, missing: 8 });
-    expect(pointsSummary(program, 48, null)).toMatchObject({ missing: 0 });
-    expect(pointsSummary(program, 5, new Date())).toMatchObject({ minPoints: null, missing: 0 });
+  it('é sobre o saldo', () => {
+    expect(pointsSummary(program, 40)).toEqual({ valueCents: 10, balanceCents: 400, minPoints: 48, missing: 8 });
+    expect(pointsSummary(program, 48)).toMatchObject({ missing: 0 });
   });
 
   it('sem mínimo, basta 1 ponto', () => {
-    expect(pointsSummary({ ...program, minRedeemPoints: null }, 1, null)).toMatchObject({ minPoints: null, missing: 0 });
-    expect(pointsSummary({ ...program, minRedeemPoints: null }, 0, null)).toMatchObject({ missing: 1 });
+    expect(pointsSummary({ ...program, minRedeemPoints: null }, 1)).toMatchObject({ minPoints: null, missing: 0 });
+    expect(pointsSummary({ ...program, minRedeemPoints: null }, 0)).toMatchObject({ missing: 1 });
   });
 
   it('não se aplica aos outros programas', () => {
-    expect(pointsSummary({ kind: 'SELO', pointValueCents: null, minRedeemPoints: null }, 5, null)).toBeNull();
+    expect(pointsSummary({ kind: 'SELO', pointValueCents: null, minRedeemPoints: null }, 5)).toBeNull();
   });
 });

@@ -133,7 +133,7 @@ const pts = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
 /** "Você tem 40 pontos (R$ 4,00). Faltam 8 pontos para começar a usar." */
 function pointsStatus(balance: number, s: PointsSummary) {
   const has = tr(`Você tem ${pts(balance)} (${formatMoney(s.balanceCents)}).`, `Tem ${pts(balance)} (${formatMoney(s.balanceCents)}).`);
-  if (s.missing > 0) return `${has} ${s.missing === 1 ? 'Falta' : 'Faltam'} ${pts(s.missing)} para começar a usar.`;
+  if (s.missing > 0) return `${has} ${s.missing === 1 ? 'Falta' : 'Faltam'} ${pts(s.missing)} para poder usar.`;
   return tr(`${has} Já pode usar como desconto na próxima compra.`, `${has} Já os pode usar como desconto na próxima compra.`);
 }
 

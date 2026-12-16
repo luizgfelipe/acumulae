@@ -134,7 +134,7 @@ export class ProgramsService {
       minRedeemPoints: p.minRedeemPoints,
       migrationEnabled: p.migrationEnabled,
       migrationMaxPoints: p.migrationMaxPoints,
-      /** Com clientes, o tipo e o valor do selo (ou do ponto) não mudam (as sobras e os estornos dependem deles). */
+      /** Com clientes, o tipo e o valor do selo não mudam (as sobras e os estornos dependem deles). O valor do ponto pode mudar. */
       valueLocked: (stats?.members ?? 0) > 0,
       goal: p.goal,
       rewardDescription: p.rewardDescription,
@@ -214,13 +214,14 @@ export class ProgramsService {
     const current = await this.loyalty.programOf(this.prisma, ctx.tenantId, id);
     const data = this.data(input);
     // Com clientes, trocar o tipo ou o valor do selo deixaria sobras e estornos antigos inconsistentes.
-    if (data.kind !== current.kind || data.stampValueCents !== current.stampValueCents || data.pointValueCents !== current.pointValueCents) {
+    // O valor do ponto pode mudar: vale na hora para os saldos, e os resgates já feitos guardam o próprio desconto.
+    if (data.kind !== current.kind || data.stampValueCents !== current.stampValueCents) {
       const members = await this.prisma.membership.count({ where: { programId: id } });
       if (members > 0) {
         throw conflict(
           'PROGRAM_VALUE_LOCKED',
           current.kind === 'PONTOS'
-            ? 'Este programa já tem clientes: o tipo e o valor do ponto não podem mudar. Para outra regra, crie um programa novo.'
+            ? 'Este programa já tem clientes: o tipo não pode mudar. Para outra regra, crie um programa novo.'
             : tr(
                 'Este programa já tem clientes: o tipo e o valor do selo não podem mudar. Para outra regra, crie um programa novo.',
                 'Este programa já tem clientes: o tipo e o valor do carimbo não podem mudar. Para outra regra, crie um programa novo.',
