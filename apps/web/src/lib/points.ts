@@ -6,9 +6,9 @@ export interface PointsInfo {
   valueCents: number;
   /** Quanto vale o saldo, em centavos. */
   balanceCents: number;
-  /** Saldo mínimo para usar os pontos, em todo resgate; null = a partir de 1 ponto. */
+  /** Mínimo de pontos a usar em cada compra; null = a partir de 1 ponto. */
   minPoints: number | null;
-  /** Quantos pontos faltam para poder usar (0 = já pode). */
+  /** Quantos pontos faltam no saldo para chegar ao mínimo (0 = já pode usar). */
   missing: number;
 }
 
@@ -45,7 +45,7 @@ export function pointsDiscount(available: number, purchaseCents: number, valueCe
 export function pointsRule(valueCents: number, minPoints: number | null) {
   const base = `Cada ponto vale ${formatMoney(valueCents)} de desconto.`;
   return minPoints && minPoints > 1
-    ? `${base} Use a partir de ${pts(minPoints)} de saldo (${formatMoney(minPoints * valueCents)}).`
+    ? `${base} Use no mínimo ${pts(minPoints)} (${formatMoney(minPoints * valueCents)}) por compra.`
     : `${base} Use quando quiser, a partir de 1 ponto.`;
 }
 

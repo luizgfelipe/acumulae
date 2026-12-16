@@ -168,8 +168,12 @@ export function PointsActions({
   const canUse = c.balance > 0 && missing === 0 && c.redeem.allowed;
   /** Máximo de pontos que cabe nesta compra. */
   const max = purchase ? pointsDiscount(c.balance, purchase, valueCents).points : 0;
+  /** Mínimo por uso; se a compra nem comporta o mínimo, não há desconto possível. */
+  const min = minPoints ?? 1;
+  const fits = max >= min && !overLimit(purchase ?? 0);
   const using = chosen ?? max;
-  const d = purchase && using >= 1 && using <= max && !overLimit(purchase) ? pointsDiscount(using, purchase, valueCents) : null;
+  const amountError = using > max ? `Nesta compra dá para usar até ${pts(max)}.` : using < min ? `Use pelo menos ${pts(min)}.` : null;
+  const d = purchase && using >= min && using <= max && !overLimit(purchase) ? pointsDiscount(using, purchase, valueCents) : null;
 
   function open(m: 'redeem' | 'migrate') {
     key.current = newIdempotencyKey();
@@ -266,7 +270,7 @@ export function PointsActions({
           </p>
           {missing > 0 ? (
             <p className="mt-1 text-sm text-stone-600">
-              Para usar, é preciso ter pelo menos {minPoints} pontos. {missing === 1 ? 'Falta' : 'Faltam'} {pts(missing)}.
+              O mínimo é usar {minPoints} pontos por compra. {missing === 1 ? 'Falta' : 'Faltam'} {pts(missing)}.
             </p>
           ) : c.redeem.allowed ? (
             <Button size="lg" variant="success" className="mt-3 w-full" onClick={() => open('redeem')} disabled={busy}>
@@ -301,18 +305,18 @@ export function PointsActions({
               autoFocus
             />
           </Field>
-          {max > 0 && !overLimit(purchase ?? 0) && (
+          {fits && (
             <div className="flex items-end gap-2">
               <div className="flex-1">
                 <Field
                   label="Pontos a usar"
-                  hint={`O cliente tem ${pts(c.balance)}. Nesta compra, até ${max}.`}
-                  error={using > max ? `Nesta compra dá para usar até ${pts(max)}.` : null}
+                  hint={`O cliente tem ${pts(c.balance)}. Nesta compra, ${min === max ? `só ${max}` : `de ${min} a ${max}`}.`}
+                  error={amountError}
                 >
                   <Input
                     type="number"
                     inputMode="numeric"
-                    min={1}
+                    min={min}
                     max={max}
                     value={using || ''}
                     onChange={(e) => {
@@ -336,7 +340,7 @@ export function PointsActions({
             </div>
           )}
           {/* Fica na tela mesmo com a quantidade inválida, para a janela não mudar de altura enquanto se digita. */}
-          {max > 0 && !overLimit(purchase ?? 0) && (
+          {fits && (
             <dl className="space-y-1.5 rounded-xl bg-stone-50 px-4 py-3 text-sm tabular-nums">
               <Line label="Saldo depois" value={d ? pts(c.balance - d.points) : '—'} />
               <Line label="Desconto" value={d ? `− ${formatMoney(d.discountCents)}` : '—'} />
@@ -347,7 +351,13 @@ export function PointsActions({
             </dl>
           )}
           {overLimit(purchase ?? 0) && <OverLimitAlert />}
-          {!!purchase && max === 0 && <Alert kind="warning">A compra é menor que o valor de 1 ponto ({formatMoney(valueCents)}).</Alert>}
+          {!!purchase && max < min && (
+            <Alert kind="warning">
+              {min > 1
+                ? `O mínimo é usar ${pts(min)}: a compra precisa ser de pelo menos ${formatMoney(min * valueCents)}.`
+                : `A compra é menor que o valor de 1 ponto (${formatMoney(valueCents)}).`}
+            </Alert>
+          )}
           <p className="text-sm text-stone-500">
             {tr(
               'Compra com desconto de pontos não dá pontos novos: não lance os produtos depois.',

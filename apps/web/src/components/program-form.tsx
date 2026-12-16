@@ -23,7 +23,7 @@ export interface ProgramFields {
   maxAmountPerEntryCents: number | null;
   /** PONTOS: quanto vale 1 ponto, em centavos. */
   pointValueCents: number | null;
-  /** PONTOS: saldo mínimo para usar os pontos, em todo resgate; null = a partir de 1 ponto. */
+  /** PONTOS: mínimo de pontos a usar em cada compra; null = a partir de 1 ponto. */
   minRedeemPoints: number | null;
   /** PONTOS: o caixa pode lançar os pontos do cartão antigo, até o máximo por cliente. */
   migrationEnabled: boolean;
@@ -303,7 +303,7 @@ function PointsFields({ p, setP, currentValue }: { p: ProgramFields; setP: (p: P
           <Field label="1 ponto vale" hint="Desconto que cada ponto dá na compra.">
             <MoneyInput cents={p.pointValueCents} onCents={(v) => setP({ ...p, pointValueCents: v })} required />
           </Field>
-          <Field label="Mínimo para usar os pontos" hint="Saldo que o cliente precisa ter. Vazio = a partir de 1 ponto.">
+          <Field label="Mínimo de pontos por uso" hint="Em cada compra. Vazio = a partir de 1 ponto.">
             <Input
               type="number"
               inputMode="numeric"
@@ -318,7 +318,7 @@ function PointsFields({ p, setP, currentValue }: { p: ProgramFields; setP: (p: P
         {!!p.pointValueCents && (
           <p className="text-xs text-stone-600">
             {p.minRedeemPoints
-              ? `O cliente só usa os pontos quando tem pelo menos ${pts(p.minRedeemPoints)} de saldo, que valem ${formatMoney(p.minRedeemPoints * p.pointValueCents)}.`
+              ? `Em cada compra, o cliente usa no mínimo ${pts(p.minRedeemPoints)}. Compras abaixo de ${formatMoney(p.minRedeemPoints * p.pointValueCents)} não podem ter desconto.`
               : `Ex.: 50 pontos valem ${formatMoney(50 * p.pointValueCents)} de desconto.`}{' '}
             A compra com desconto não dá pontos.
           </p>
