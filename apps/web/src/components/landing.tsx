@@ -535,7 +535,7 @@ const BENEFITS: Record<Audience, Item[]> = {
     [
       { Icon: Palette, title: 'Cartão com a sua marca', text: `Logo, duas cores, ${CARD_STYLES.length} modelos de cartão e o ícone do selo (ou a sua própria imagem).` },
       { Icon: QrCode, title: 'Caixa sem fila', text: 'QR do cliente, QR temporário ou telefone. Sem maquininha nova e sem instalar nada no balcão.' },
-      { Icon: Gift, title: 'Programa do seu jeito', text: 'Selo por visita ou por valor gasto, com a meta e a recompensa que você definir. Dá para ter mais de um programa.' },
+      { Icon: Gift, title: 'Programa do seu jeito', text: 'Selo por visita ou por valor gasto, com a meta e a recompensa que você definir, ou pontos por produto que viram desconto. Dá para ter mais de um programa.' },
       { Icon: BellRing, title: 'Chame o cliente de volta', text: 'Notificações no celular para todos, para os aniversariantes do mês ou para quem sumiu há 30, 60 ou 90 dias.' },
       { Icon: BarChart3, title: 'Números que mostram o retorno', text: 'Clientes novos e os que voltaram, selos, recompensas liberadas e resgatadas, mês a mês e por unidade.' },
       { Icon: Users, title: 'Equipe sob controle', text: 'Cada atendente com o seu acesso. Histórico de todos os lançamentos, estorno com motivo e relatório por funcionário.' },
@@ -545,7 +545,7 @@ const BENEFITS: Record<Audience, Item[]> = {
     [
       { Icon: Palette, title: 'Cartão com a sua marca', text: `Logótipo, duas cores, ${CARD_STYLES.length} modelos de cartão e o ícone do carimbo (ou a sua própria imagem).` },
       { Icon: QrCode, title: 'Balcão sem filas', text: 'QR do cliente, QR temporário ou telemóvel. Sem terminal novo e sem instalar nada no balcão.' },
-      { Icon: Gift, title: 'Programa à sua medida', text: 'Carimbo por visita ou por valor gasto, com a meta e a recompensa que definir. Pode ter mais de um programa.' },
+      { Icon: Gift, title: 'Programa à sua medida', text: 'Carimbo por visita ou por valor gasto, com a meta e a recompensa que definir, ou pontos por produto que valem desconto. Pode ter mais de um programa.' },
       { Icon: BellRing, title: 'Volte a chamar o cliente', text: 'Notificações no telemóvel para todos, para os aniversariantes do mês ou para quem não aparece há 30, 60 ou 90 dias.' },
       { Icon: BarChart3, title: 'Números que mostram o retorno', text: 'Clientes novos e os que voltaram, carimbos, recompensas desbloqueadas e resgatadas, mês a mês e por unidade.' },
       { Icon: Users, title: 'Equipa sob controlo', text: 'Cada operador com o seu acesso. Histórico de todos os registos, estorno com motivo e relatório por funcionário.' },

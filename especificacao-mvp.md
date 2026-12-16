@@ -88,7 +88,7 @@ Uma plataforma SaaS multi-tenant em que:
 - Cartão na Google Wallet / Apple Wallet.
 - Campanhas e notificações (push na Wallet, WhatsApp, e-mail).
 - Aniversariantes e clientes inativos (30/60/90 dias).
-- Pontos por valor gasto (R$ 1 = 1 ponto).
+- Pontos por valor gasto (R$ 1 = 1 ponto). O programa por pontos que existe hoje é por produto cadastrado (ver `docs/decisoes.md`).
 - NFC.
 - Integração com sistemas de PDV.
 - Cadastro self-service de estabelecimentos, cobrança e assinatura dos planos (integração com gateway de pagamentos).
@@ -221,7 +221,7 @@ Uma plataforma SaaS multi-tenant em que:
   - Papéis: `ADMIN` gerencia estabelecimentos e planos; `DEVELOPER` faz o mesmo e ainda acessa as rotas técnicas (fila de push, reconciliação, auditoria e usuários da plataforma).
   - Pela sessão, o login precisa ser recente (12 h por padrão, `PLATFORM_SESSION_HOURS`); passado o prazo, a área pede login de novo.
   - Opcional: restringir a chave por IP de origem e aplicar rate limit.
-- **RN-92 [DECIDIDO]** Uma única chamada cria, numa transação: o **tenant**, a **primeira unidade** e o **primeiro gestor**. O **programa de fidelidade não é criado pela plataforma**: o gestor cria no painel depois do cadastro (por selo ou por valor gasto). Enviar `program` no corpo é recusado (400). Até existir um programa ativo, o caixa não lança e a página do estabelecimento não aceita participação.
+- **RN-92 [DECIDIDO]** Uma única chamada cria, numa transação: o **tenant**, a **primeira unidade** e o **primeiro gestor**. O **programa de fidelidade não é criado pela plataforma**: o gestor cria no painel depois do cadastro (por selo, por valor gasto ou por pontos). Enviar `program` no corpo é recusado (400). Até existir um programa ativo, o caixa não lança e a página do estabelecimento não aceita participação.
 - **RN-93 [RECOMENDADO]** O gestor **não recebe senha definida pelo script**. A API gera um **link de convite** de uso único, válido por 72 horas, que é devolvido na resposta e pode ser enviado por e-mail. Pelo link, o gestor define a própria senha.
 - **RN-94 [RECOMENDADO]** A chamada é **idempotente pelo `slug`**: reenviar o mesmo cadastro não duplica o tenant e devolve `409 Conflict` com o ID existente.
 - **RN-95 [RECOMENDADO]** O admin também pode, via API: adicionar unidades, reenviar o convite do gestor, alterar o plano e **suspender/reativar** um tenant. Tenant suspenso: o caixa e o painel ficam bloqueados, e os clientes continuam vendo o progresso no app, mas não acumulam nem resgatam.

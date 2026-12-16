@@ -52,7 +52,7 @@ curl -X POST http://localhost:3000/api/platform/users \
 
 Depois entre em `/plataforma`. Os próximos usuários (perfil `ADMIN` ou `DEVELOPER`) são criados lá, em **Usuários da plataforma**.
 
-Abra o `managerInviteUrl` da resposta (o convite também chega no Mailpit), defina a senha do gestor e crie o programa de fidelidade em **Painel → Programas** (por selo ou por valor gasto). A partir daí o caixa já funciona. O cliente entra pelo `storeSignupQrUrl` (`/e/sushi-x`) ou se cadastra na hora, pelo QR temporário gerado no caixa.
+Abra o `managerInviteUrl` da resposta (o convite também chega no Mailpit), defina a senha do gestor e crie o programa de fidelidade em **Painel → Programas** (por selo, por valor gasto ou por pontos; no de pontos, cadastre também os produtos). A partir daí o caixa já funciona. O cliente entra pelo `storeSignupQrUrl` (`/e/sushi-x`) ou se cadastra na hora, pelo QR temporário gerado no caixa.
 
 Para ver os indicadores de retorno do painel com dados (13 meses de visitas fictícias, plano Profissional), rode o script abaixo e entre em `/painel` com o gestor que ele mostra no final:
 
