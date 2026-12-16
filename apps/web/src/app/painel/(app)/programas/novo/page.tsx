@@ -53,8 +53,9 @@ export default function NewProgramPage() {
           }
           onSubmit={async (fields) => {
             try {
-              await staffApi('/api/admin/programs', { method: 'POST', body: { ...fields, active: active && canActivate } });
-              router.replace('/painel/programas');
+              const r = await staffApi<{ createdId: string }>('/api/admin/programs', { method: 'POST', body: { ...fields, active: active && canActivate } });
+              // Por pontos, o próximo passo é cadastrar os produtos, na tela do programa.
+              router.replace(fields.kind === 'PONTOS' ? `/painel/programas/${r.createdId}` : '/painel/programas');
             } catch (e) {
               throw new Error(errorMessage(e));
             }

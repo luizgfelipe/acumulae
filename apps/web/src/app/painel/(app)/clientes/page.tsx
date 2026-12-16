@@ -6,6 +6,7 @@ import { ExportCustomersButton } from '@/components/export-customers';
 import { Badge, Button, Card, FullPageSpinner, Input, LoadError, LoadingOverlay } from '@/components/ui';
 import { staffApi } from '@/lib/api';
 import { formatDate, formatE164 } from '@/lib/format';
+import { PointsInfo, pts } from '@/lib/points';
 import { tr } from '@/lib/region';
 import { useLoad } from '@/lib/use-load';
 
@@ -21,6 +22,7 @@ interface CustomersPage {
     marketingConsent: boolean | null;
     balance: number;
     goal: number;
+    points: PointsInfo | null;
     rewardsAvailable: number;
     lastVisitAt: string | null;
     visits: number;
@@ -94,7 +96,7 @@ export default function CustomersPage() {
                     {c.marketingConsent ? formatE164(c.phone) : (c.phone ?? '—')}
                   </td>
                   <td className="px-3 py-3 tabular-nums">
-                    {c.balance}/{c.goal}
+                    {c.points ? pts(c.balance) : `${c.balance}/${c.goal}`}
                   </td>
                   <td className="px-3 py-3 tabular-nums">{c.visits}</td>
                   <td className="px-3 py-3 text-stone-600">{formatDate(c.lastVisitAt)}</td>

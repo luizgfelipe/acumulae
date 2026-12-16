@@ -43,7 +43,7 @@ export interface TenantDetail extends Omit<TenantRow, 'stores'> {
   maxStores: number | null;
   branding: { logoUrl: string | null; primaryColor: string } | null;
   stores: Array<{ id: string; name: string; slug: string; address: string | null; addressFields: AddressFields | null; status: 'ACTIVE' | 'INACTIVE' }>;
-  programs: Array<{ id: string; name: string | null; active: boolean; rewardDescription: string; goal: number; unitLabel: string }>;
+  programs: Array<{ id: string; name: string | null; kind: 'SELO' | 'VALOR' | 'PONTOS'; pointValueCents: number | null; minRedeemPoints: number | null; active: boolean; rewardDescription: string; goal: number; unitLabel: string }>;
   staff: Array<{ id: string; name: string; email: string; role: 'MANAGER' | 'ATTENDANT'; status: 'ACTIVE' | 'INACTIVE' }>;
   pendingInvites: Array<{ email: string; role: 'MANAGER' | 'ATTENDANT'; expiresAt: string }>;
   storeSignupQrUrl: string;

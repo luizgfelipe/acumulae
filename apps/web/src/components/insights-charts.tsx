@@ -623,8 +623,8 @@ function SpendCard({ data, spend, animate }: { data: Insights; spend: NonNullabl
       wide
       title="Ticket médio"
       subtitle={tr(
-        `Programa por valor: valor médio de cada compra lançada no cartão, nos últimos ${data.months} meses. Só as compras dos clientes do programa.`,
-        `Programa por valor: valor médio de cada compra registada no cartão, nos últimos ${data.months} meses. Só as compras dos clientes do programa.`,
+        `Programas por valor e por pontos: valor médio de cada compra lançada no cartão, nos últimos ${data.months} meses. Só as compras dos clientes do programa.`,
+        `Programas por valor e por pontos: valor médio de cada compra registada no cartão, nos últimos ${data.months} meses. Só as compras dos clientes do programa.`,
       )}
     >
       {purchases > 0 ? (

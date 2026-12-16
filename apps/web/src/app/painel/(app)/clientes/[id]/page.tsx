@@ -8,6 +8,7 @@ import { Alert, Badge, Card, FullPageSpinner } from '@/components/ui';
 import { staffApi } from '@/lib/api';
 import { leftoverLabel } from '@/lib/card-display';
 import { formatDate, formatE164 } from '@/lib/format';
+import { PointsInfo, pointsStatus } from '@/lib/points';
 import { tr } from '@/lib/region';
 import { useLoad } from '@/lib/use-load';
 
@@ -29,7 +30,8 @@ interface CustomerDetail {
     rewardDescription: string;
     unitLabel: string;
     unitLabelPlural: string;
-    kind: 'SELO' | 'VALOR';
+    kind: 'SELO' | 'VALOR' | 'PONTOS';
+    points: PointsInfo | null;
     stampValueCents: number | null;
     leftoverCents: number;
   };
@@ -70,16 +72,20 @@ export default function CustomerDetailPage() {
           </dl>
         </Card>
         <Card className="lg:col-span-2">
-          <p className="text-sm text-stone-500">Progresso atual</p>
+          <p className="text-sm text-stone-500">{c.card.points ? 'Saldo de pontos' : 'Progresso atual'}</p>
           <p className="mt-1 text-3xl font-extrabold tabular-nums">
-            {c.card.balance}/{c.card.goal} <span className="text-base font-medium text-stone-500">{c.card.unitLabelPlural}</span>
+            {c.card.points ? c.card.balance : `${c.card.balance}/${c.card.goal}`} <span className="text-base font-medium text-stone-500">{c.card.unitLabelPlural}</span>
           </p>
-          <div className="mt-3">
-            <ProgressBar value={c.card.balance} max={c.card.goal} color="#F26419" />
-          </div>
+          {c.card.points ? (
+            <p className="mt-2 text-sm text-stone-600">{pointsStatus(c.card.points, c.card.balance)}</p>
+          ) : (
+            <div className="mt-3">
+              <ProgressBar value={c.card.balance} max={c.card.goal} color="#F26419" />
+            </div>
+          )}
           {leftoverLabel(c.card) && <p className="mt-2 text-sm text-stone-600">{leftoverLabel(c.card)}</p>}
-          <h2 className="mt-5 mb-2 text-sm font-semibold text-stone-700">Recompensas</h2>
-          {c.rewards.length === 0 && <p className="text-sm text-stone-500">Nenhuma recompensa ainda.</p>}
+          {!c.card.points && <h2 className="mt-5 mb-2 text-sm font-semibold text-stone-700">Recompensas</h2>}
+          {!c.card.points && c.rewards.length === 0 && <p className="text-sm text-stone-500">Nenhuma recompensa ainda.</p>}
           <ul className="space-y-1.5 text-sm">
             {c.rewards.map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-3">

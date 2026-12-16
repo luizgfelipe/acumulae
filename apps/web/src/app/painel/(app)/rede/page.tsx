@@ -27,7 +27,7 @@ interface Network {
 
 const COLUMNS: Array<[keyof Network['totals'], string]> = [
   ['visits', 'Visitas'],
-  ['stamps', tr('Selos', 'Carimbos')],
+  ['stamps', tr('Selos ou pontos', 'Carimbos ou pontos')],
   ['newCustomers', 'Clientes novos'],
   ['rewardsRedeemed', 'Resgates'],
   ['activeCustomers', 'Clientes ativos'],

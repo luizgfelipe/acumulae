@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Alert, Badge, Button, Card, FullPageSpinner, LinkButton, Modal } from '@/components/ui';
 import { errorMessage, staffApi } from '@/lib/api';
 import { formatMoney, valueRule } from '@/lib/format';
+import { pointsRule } from '@/lib/points';
 import { amountLimit } from '@/lib/value';
 import { ProgramItem, ProgramsList } from '@/lib/programs';
 import { tr } from '@/lib/region';
@@ -74,7 +75,9 @@ export default function ProgramsPage() {
               <div className="min-w-0">
                 <p className="truncate text-lg font-semibold">{p.name}</p>
                 <p className="text-sm text-stone-600">
-                  A cada {p.goal} {p.unitLabelPluralResolved}: {p.rewardDescription}
+                  {p.kind === 'PONTOS' && p.pointValueCents
+                    ? pointsRule(p.pointValueCents, p.minRedeemPoints)
+                    : `A cada ${p.goal} ${p.unitLabelPluralResolved}: ${p.rewardDescription}`}
                 </p>
                 {p.kind === 'VALOR' && p.stampValueCents && (
                   <p className="mt-1 text-sm font-medium text-brand-800">Por valor gasto: {valueRule(p.stampValueCents, p.unitLabel)}</p>
@@ -83,10 +86,16 @@ export default function ProgramsPage() {
               <Badge color={p.active ? 'green' : 'stone'}>{p.active ? 'Ativo' : 'Desativado'}</Badge>
             </div>
             <ul className="mt-3 space-y-0.5 text-xs text-stone-500">
-              <li>{p.carryOverExcess ? 'Guarda o excedente para o próximo cartão' : 'Não guarda o excedente (cartão recomeça do zero)'}</li>
+              {p.kind === 'PONTOS' && p.migrationEnabled && (
+                <li>
+                  Pontos do cartão antigo liberados no caixa, até {p.migrationMaxPoints} por cliente
+                </li>
+              )}
+              {p.kind !== 'PONTOS' && <li>{p.carryOverExcess ? 'Guarda o excedente para o próximo cartão' : 'Não guarda o excedente (cartão recomeça do zero)'}</li>}
               <li>
-                Resgate: {p.redeemWeekdaysText ?? 'qualquer dia'} ·{' '}
-                {p.kind === 'VALOR'
+                Resgate: {p.redeemWeekdaysText ?? 'qualquer dia'}
+                {p.kind !== 'PONTOS' && ' · '}
+                {p.kind === 'PONTOS' ? null : p.kind === 'VALOR'
                   ? tr(
                       `compra máxima de ${formatMoney(amountLimit(p.maxAmountPerEntryCents))} por lançamento`,
                       `compra máxima de ${formatMoney(amountLimit(p.maxAmountPerEntryCents))} por registo`,
@@ -94,12 +103,13 @@ export default function ProgramsPage() {
                   : tr(`máximo ${p.maxPerEntry} por lançamento`, `máximo ${p.maxPerEntry} por registo`)}
               </li>
               <li>
-                {p.members} {p.members === 1 ? 'cliente' : 'clientes'} · {p.rewardsAvailable} recompensa(s) a resgatar
+                {p.members} {p.members === 1 ? 'cliente' : 'clientes'}
+                {p.kind !== 'PONTOS' && ` · ${p.rewardsAvailable} recompensa(s) a resgatar`}
               </li>
             </ul>
             <div className="mt-4 flex flex-wrap gap-2">
               <LinkButton href={`/painel/programas/${p.id}`} variant="secondary" className="h-9 px-3 text-sm">
-                Editar
+                {p.kind === 'PONTOS' ? 'Editar e produtos' : 'Editar'}
               </LinkButton>
               {p.active ? (
                 <Button size="sm" variant="ghost" className="text-red-700" onClick={() => setConfirm({ kind: 'deactivate', program: p })}>

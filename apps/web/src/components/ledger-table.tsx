@@ -5,6 +5,7 @@ import { FormEvent, useState } from 'react';
 import { Alert, Badge, Button, Field, Input, Modal, cx } from './ui';
 import { errorMessage, staffApi } from '@/lib/api';
 import { LEDGER_LABELS, SOURCE_LABELS, formatMoney, formatDateTime } from '@/lib/format';
+import { PointItem, itemsLabel } from '@/lib/points';
 import { tr } from '@/lib/region';
 
 export interface LedgerItem {
@@ -13,6 +14,9 @@ export interface LedgerItem {
   quantity: number;
   /** Programa por valor: valor da compra (negativo no estorno). */
   amountCents?: number | null;
+  /** Programa por pontos: desconto do resgate (negativo no estorno) e produtos da compra. */
+  discountCents?: number | null;
+  items?: PointItem[] | null;
   rewardsDelta: number;
   source: string;
   createdAt: string;
@@ -27,6 +31,15 @@ export interface LedgerItem {
 }
 
 function amount(e: LedgerItem) {
+  if (e.discountCents != null) {
+    // Programa por pontos: os pontos usados (ou devolvidos) e o desconto.
+    return (
+      <span className="whitespace-nowrap">
+        <span className={cx('font-semibold tabular-nums', e.quantity >= 0 ? 'text-emerald-700' : 'text-red-700')}>{e.quantity > 0 ? `+${e.quantity}` : e.quantity}</span>
+        <span className="ml-1.5 text-xs text-stone-500 tabular-nums">{formatMoney(Math.abs(e.discountCents))} de desconto</span>
+      </span>
+    );
+  }
   if (e.type === 'RESGATE' || e.type === 'ESTORNO_RESGATE' || e.type === 'RECOMPENSA_LIBERADA' || e.type === 'RECOMPENSA_CANCELADA') {
     const sign = e.rewardsDelta > 0 ? '+' : '';
     return <Badge color={e.rewardsDelta > 0 ? 'green' : 'stone'}>{`${sign}${e.rewardsDelta} recompensa`}</Badge>;
@@ -35,7 +48,7 @@ function amount(e: LedgerItem) {
     <span className={cx('font-semibold tabular-nums', e.quantity >= 0 ? 'text-emerald-700' : 'text-red-700')}>{e.quantity >= 0 ? `+${e.quantity}` : e.quantity}</span>
   );
   if (e.amountCents == null) return stamps;
-  // Programa por valor: o valor da compra e os selos que ela fechou.
+  // Programas por valor e por pontos: o valor da compra e os selos (ou pontos) que ela deu.
   return (
     <span className="whitespace-nowrap">
       {stamps}
@@ -78,6 +91,7 @@ export function LedgerTable({ items, onChanged, showCustomer = true }: { items: 
                 <td className="py-2.5 pr-3">
                   {LEDGER_LABELS[e.type] ?? e.type}
                   {manyPrograms && e.programName && <span className="block text-xs text-stone-500">{e.programName}</span>}
+                  {!!e.items?.length && <span className="block text-xs text-stone-500">{itemsLabel(e.items)}</span>}
                   {e.reason && <span className="block text-xs text-stone-500">Motivo: {e.reason}</span>}
                   {e.reversedBy && <span className="block text-xs text-red-600">{tr('Estornado em', 'Anulado em')} {formatDateTime(e.reversedBy.createdAt)}</span>}
                 </td>
@@ -143,7 +157,7 @@ function ReverseModal({ entry, onClose, onDone }: { entry: LedgerItem | null; on
               'O registo original continua visível; será criado um movimento contrário.',
             )}
           </p>
-          {entry.type === 'CREDITO' && (
+          {entry.type === 'CREDITO' && !entry.items && (
             <p className="text-xs text-stone-500">
               {tr(
                 'Se este consumo liberou uma recompensa ainda não resgatada, ela também será cancelada.',

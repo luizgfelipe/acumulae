@@ -123,8 +123,8 @@ export default function DashboardPage() {
             <p className="font-semibold text-brand-900">Falta o programa de fidelidade</p>
             <p className="text-sm text-brand-900/80">
               {tr(
-                'Crie (ou ative) um programa para começar: por selo ou por valor gasto. Sem ele, o caixa não lança e os clientes não conseguem participar.',
-                'Crie (ou ative) um programa para começar: por carimbo ou por valor gasto. Sem ele, o caixa não regista e os clientes não conseguem participar.',
+                'Crie (ou ative) um programa para começar: por selo, por valor gasto ou por pontos. Sem ele, o caixa não lança e os clientes não conseguem participar.',
+                'Crie (ou ative) um programa para começar: por carimbo, por valor gasto ou por pontos. Sem ele, o caixa não regista e os clientes não conseguem participar.',
               )}
             </p>
           </div>

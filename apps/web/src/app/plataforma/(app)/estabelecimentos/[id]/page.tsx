@@ -10,6 +10,7 @@ import { EMPTY_ADDRESS, addressPayload } from '@/lib/address';
 import { ApiError, errorMessage, staffApi } from '@/lib/api';
 import { formatDate, formatDateTime, plural } from '@/lib/format';
 import { Plan, Segment, TenantDetail, dateInputValue, slugify, usePlatform } from '@/lib/platform';
+import { pointsRule } from '@/lib/points';
 import { TZ } from '@/lib/region';
 import { useLoad } from '@/lib/use-load';
 
@@ -98,7 +99,7 @@ export default function TenantPage() {
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{p.name ?? 'Programa de fidelidade'}</span>
                     <span className="block truncate text-xs text-stone-500">
-                      {p.goal} {p.unitLabel} → {p.rewardDescription}
+                      {p.kind === 'PONTOS' && p.pointValueCents ? pointsRule(p.pointValueCents, p.minRedeemPoints) : `${p.goal} ${p.unitLabel} → ${p.rewardDescription}`}
                     </span>
                   </span>
                   <Badge color={p.active ? 'green' : 'stone'}>{p.active ? 'Ativo' : 'Inativo'}</Badge>

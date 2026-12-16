@@ -5,6 +5,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { MONTHS } from '@/lib/announcements';
 import { staffApi } from '@/lib/api';
 import { formatShortDate } from '@/lib/format';
+import { PointsInfo, pts } from '@/lib/points';
 import { tr } from '@/lib/region';
 import { useLoad } from '@/lib/use-load';
 import { Alert, Badge, Button } from './ui';
@@ -30,6 +31,7 @@ interface InactiveItem {
   programName: string;
   balance: number;
   goal: number;
+  points: PointsInfo | null;
   rewardsAvailable: number;
   lastVisitAt: string;
 }
@@ -118,7 +120,7 @@ export function InactiveList({ days, storeId }: { days: number; storeId: string 
                 </td>
                 <td className="hidden px-5 py-3 text-stone-600 md:table-cell">{m.programName}</td>
                 <td className="px-5 py-3 tabular-nums">
-                  {m.balance}/{m.goal} {m.rewardsAvailable > 0 && <Badge color="green">{m.rewardsAvailable} para usar</Badge>}
+                  {m.points ? pts(m.balance) : `${m.balance}/${m.goal}`} {m.rewardsAvailable > 0 && <Badge color="green">{m.rewardsAvailable} para usar</Badge>}
                 </td>
                 <td className="px-5 py-3 text-stone-600">{formatShortDate(m.lastVisitAt)}</td>
               </tr>

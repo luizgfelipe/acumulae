@@ -57,7 +57,7 @@ export function StaffReport() {
               <tr>
                 <th className="px-5 py-2.5">Funcionário</th>
                 <th className="px-5 py-2.5 text-right">{tr('Lançamentos', 'Registos')}</th>
-                <th className="px-5 py-2.5 text-right">{tr('Selos', 'Carimbos')}</th>
+                <th className="px-5 py-2.5 text-right">{tr('Selos ou pontos', 'Carimbos ou pontos')}</th>
                 <th className="px-5 py-2.5 text-right">{tr('Pelo telefone', 'Pelo telemóvel')}</th>
                 <th className="px-5 py-2.5 text-right">{tr('Estornados', 'Anulados')}</th>
                 <th className="px-5 py-2.5 text-right">Resgates</th>

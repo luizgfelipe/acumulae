@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ProgramForm } from '@/components/program-form';
+import { ProgramProducts } from '@/components/program-products';
 import { Alert, Badge, Card, FullPageSpinner } from '@/components/ui';
 import { errorMessage, staffApi } from '@/lib/api';
 import { ProgramItem } from '@/lib/programs';
@@ -26,13 +27,14 @@ export default function EditProgramPage() {
         <h1 className="text-2xl font-bold">{p.name}</h1>
         <Badge color={p.active ? 'green' : 'stone'}>{p.active ? 'Ativo' : 'Desativado'}</Badge>
       </div>
+      {p.kind === 'PONTOS' && p.pointValueCents && <ProgramProducts programId={id} pointValueCents={p.pointValueCents} />}
       <Card className="max-w-2xl">
         <ProgramForm
           initial={p}
           valueLocked={p.valueLocked}
           submitLabel={tr('Salvar alterações', 'Guardar alterações')}
           extra={
-            <p className="text-xs text-stone-500">
+            p.kind === 'PONTOS' ? undefined : <p className="text-xs text-stone-500">
               {tr('Mudar a meta não altera recompensas já liberadas.', 'Mudar a meta não altera as recompensas já desbloqueadas.')}
             </p>
           }
